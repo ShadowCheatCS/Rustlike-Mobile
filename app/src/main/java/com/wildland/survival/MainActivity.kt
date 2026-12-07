@@ -265,7 +265,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private val tones = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 55)
     private var hasAxe = false
     private var hasPickaxe = false
-    private var equippedTool = "hands"
+    private var equippedTool = "stone"
     private var inventoryOpen = false
     private var uiEditMode = false
     private var draggingButton = -1
@@ -370,8 +370,9 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         c.drawText("INVENTORY",width/2f,t+30f,p)
         p.textSize=15f; p.textAlign=Paint.Align.LEFT
         c.drawText("Wood: $wood   Stone: $stone   Metal: $metal",l+18f,t+61f,p)
+        c.drawText("Starter stone: all resources | Axe: wood | Pickaxe: stone/metal/sulfur",l+18f,t+104f,p)
         c.drawText("Sulfur: $sulfur   Berries: $food",l+18f,t+84f,p)
-        c.drawText("Tool: " + when(equippedTool){"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"Hands"} + "  Weapon: " + if(weaponEquipped) "Spear" else "None",l+18f,t+108f,p)
+        c.drawText("Tool: " + when(equippedTool){"stone"->"Starter stone";"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"None"} + "  Weapon: " + if(weaponEquipped) "Spear" else "None",l+18f,t+108f,p)
         p.color=Color.rgb(58,91,69); c.drawRoundRect(l+14f,t+123f,r-14f,t+177f,10f,10f,p)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=16f
         c.drawText(if(hasAxe) "STONE AXE  •  TAP TO EQUIP" else "CRAFT STONE AXE  •  10 WOOD + 5 STONE",width/2f,t+156f,p)
@@ -429,18 +430,19 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                     val hit=buttonAt(x,y)
                     if(hit>=0) when(hit) {
                         0 -> when(game.gather(equippedTool)) {
-                            1 -> {wood+=if(equippedTool=="axe") 4 else 2;say(if(equippedTool=="axe") "Wood collected: +4" else "Wood collected: +2")}
-                            2 -> {stone+=if(equippedTool=="pickaxe") 4 else 2;say(if(equippedTool=="pickaxe") "Stone collected: +4" else "Stone collected: +2")}
+                            1 -> {wood+=if(equippedTool=="axe") 4 else 1;say(if(equippedTool=="axe") "Axe: wood +4" else "Stone: wood +1")}
+                            2 -> {stone+=if(equippedTool=="pickaxe") 4 else 1;say(if(equippedTool=="pickaxe") "Pickaxe: stone +4" else "Stone: stone +1")}
                             3 -> {food++;say("Berries collected")}
-                            4 -> {metal+=if(equippedTool=="pickaxe") 3 else 1;say("Metal ore collected")}
-                            5 -> {sulfur+=if(equippedTool=="pickaxe") 3 else 1;say("Sulfur ore collected")}
+                            4 -> {metal+=if(equippedTool=="pickaxe") 3 else 1;say(if(equippedTool=="pickaxe") "Pickaxe: metal +3" else "Stone: metal +1")}
+                            5 -> {sulfur+=if(equippedTool=="pickaxe") 3 else 1;say(if(equippedTool=="pickaxe") "Pickaxe: sulfur +3" else "Stone: sulfur +1")}
+                            -1 -> say(when(equippedTool){"axe"->"Axe can only chop trees";"pickaxe"->"Pickaxe mines stone, metal and sulfur";else->"Use the spear on animals"})
                             else -> say("No resource nearby")
                         }
                         1 -> { val cw=if(buildStage==0) 12 else 8; val cs=if(buildStage==0) 6 else 3; if(wood>=cw && stone>=cs) {wood-=cw;stone-=cs;game.build(buildStage);say(when(buildStage){0->"3D foundation built";1->"3D wall built";else->"Door built"});buildStage=(buildStage+1)%3;tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)} else say("Need $cw wood + $cs stone") }
-                        2 -> {if(weaponEquipped && hasSpear) {if(game.attack()) {say("Spear hit");tones.startTone(android.media.ToneGenerator.TONE_PROP_ACK,120)} else say("No target in front")} else say("Craft and equip a spear in inventory")}
+                        2 -> {if(weaponEquipped && hasSpear) {val animalHp=game.attackAnimal();if(animalHp>=0) {if(animalHp==0) {food+=2;say("Animal defeated: +2 food")} else say("Spear hit • animal HP: $animalHp")} else say("No animal in front");tones.startTone(android.media.ToneGenerator.TONE_PROP_ACK,120)} else say("Craft and equip a spear in inventory")}
                         3 -> {if(game.toggleDoor()) {say("Door opened / closed");tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100)} else say("No nearby door")}
                         4 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
-                        5 -> if(game.hunt()) {food+=2;say("Animal hunted: +2 food")} else say("No animal close in front")
+                        5 -> if(weaponEquipped && hasSpear) {val animalHp=game.attackAnimal();if(animalHp==0) {food+=2;say("Animal defeated: +2 food")} else if(animalHp>0) say("Spear hit • animal HP: $animalHp") else say("No animal close in front")} else say("Equip a spear to hunt")
                         6 -> inventoryOpen=!inventoryOpen
                     } else if(x<width*.43f && y>height*.48f && leftId==-1) {
                         leftId=id;originX=x;originY=y;knobX=x;knobY=y;game.setMove(0f,0f)
@@ -489,7 +491,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private var program=0; private var pos=0; private var color=0; private var material=0; private var modelUniform=0; private var cameraUniform=0
     private val meshBuffers = java.util.IdentityHashMap<FloatArray, FloatBuffer>()
     private var last=System.nanoTime()
-    private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0)
+    private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0,var hp:Int=100)
     private val nodes=ArrayList<Node>()
     private val tree=meshSphere(12,18); private val animal=meshSphere(16,22); private val trunk=meshCylinder(16); private val cube=meshCube(); private val rock=meshSphere(12,16); private val ground=meshPlane()
     init {
@@ -502,28 +504,37 @@ private class GameRenderer : GLSurfaceView.Renderer {
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
-    fun gather(tool:String="hands"):Int = synchronized(nodes) {
+    fun gather(tool:String="stone"):Int = synchronized(nodes) {
         val target=nodes.asSequence()
             .filter { (it.kind in 0..2 || it.kind in 4..5) && hypot(it.x-px,it.z-pz)<3.8f }
             .minByOrNull { hypot(it.x-px,it.z-pz) } ?: return@synchronized 0
+        val allowed=when(tool) {
+            "stone" -> target.kind in listOf(0,1,2,4,5)
+            "axe" -> target.kind==0
+            "pickaxe" -> target.kind in listOf(1,4,5)
+            else -> false
+        }
+        if(!allowed) return@synchronized -1
         nodes.remove(target)
         when(target.kind) {
-            0 -> 1 // дерево: дерево
-            1 -> 2 // камень: камень
-            2 -> 3 // куст: ягоды
+            0 -> 1
+            1 -> 2
+            2 -> 3
             4 -> 4
             5 -> 5
             else -> 0
         }
     }
-    fun hunt():Boolean = synchronized(nodes) {
+    fun attackAnimal():Int = synchronized(nodes) {
         val fx=-sin(yaw); val fz=-cos(yaw)
         val target=nodes.filter{it.kind==3}.map{n ->
             val dx=n.x-px; val dz=n.z-pz
             Triple(n,hypot(dx,dz),(dx*fx+dz*fz)/hypot(dx,dz).coerceAtLeast(.01f))
-        }.filter{it.second<5f && it.third>.3f}.minByOrNull{it.second} ?: return@synchronized false
-        nodes.remove(target.first)
-        true
+        }.filter{it.second<4.2f && it.third>.2f}.minByOrNull{it.second} ?: return@synchronized -1
+        target.first.hp=(target.first.hp-35).coerceAtLeast(0)
+        val remaining=target.first.hp
+        if(remaining==0) nodes.remove(target.first)
+        remaining
     }
     private data class Structure(val x:Float,val z:Float,val kind:Int,var open:Boolean=false)
     private val structures=ArrayList<Structure>()
@@ -705,6 +716,11 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     n.z += cos(n.phase*.31f)*dt*.14f
                     val bob=sin(n.phase*2.6f)*.025f
                     drawAnimal(n,bob)
+                    if(hypot(n.x-px,n.z-pz)<18f) {
+                        draw(cube,n.x,2.12f,n.z,.92f,.075f,.10f,.34f,.08f,.07f)
+                        val ratio=n.hp/100f
+                        if(ratio>0f) draw(cube,n.x-.46f*(1f-ratio),2.13f,n.z-.012f,.92f*ratio,.055f,.115f,.16f,.78f,.18f)
+                    }
                 }
             }
         }
