@@ -364,7 +364,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     }
 
     private fun drawInventory(c:Canvas) {
-        val l=width/2f-175f; val t=height*.24f; val r=width/2f+175f; val b=t+245f
+        val l=width/2f-175f; val t=height*.24f; val r=width/2f+175f; val b=t+300f
         p.color=Color.argb(235,12,20,18); c.drawRoundRect(l,t,r,b,18f,18f,p)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=21f
         c.drawText("INVENTORY",width/2f,t+30f,p)
@@ -377,9 +377,9 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         c.drawText(if(hasAxe) "STONE AXE  •  TAP TO EQUIP" else "CRAFT STONE AXE  •  10 WOOD + 5 STONE",width/2f,t+156f,p)
         p.color=Color.rgb(65,78,100); c.drawRoundRect(l+14f,t+189f,r-14f,t+243f,10f,10f,p)
         p.color=Color.WHITE
-        c.drawText(if(hasPickaxe) "STONE PICKAXE  •  TAP TO EQUIP" else "CRAFT STONE PICKAXE  •  8 WOOD + 8 STONE",width/2f,t+222f,p
+        c.drawText(if(hasPickaxe) "STONE PICKAXE  •  TAP TO EQUIP" else "CRAFT STONE PICKAXE  •  8 WOOD + 8 STONE",width/2f,t+222f,p)
         p.color=Color.rgb(105,78,48); c.drawRoundRect(l+14f,t+255f,r-14f,t+289f,9f,9f,p)
-        p.color=Color.WHITE; c.drawText(if(hasSpear) "SPEAR  •  TAP TO EQUIP" else "CRAFT SPEAR  •  12 WOOD + 4 STONE",width/2f,t+278f,p))
+        p.color=Color.WHITE; c.drawText(if(hasSpear) "SPEAR  •  TAP TO EQUIP" else "CRAFT SPEAR  •  12 WOOD + 4 STONE",width/2f,t+278f,p)
     }
 
     override fun onTouchEvent(e:MotionEvent):Boolean {
