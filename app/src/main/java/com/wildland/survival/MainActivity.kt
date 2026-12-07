@@ -425,9 +425,9 @@ private class GameRenderer : GLSurfaceView.Renderer {
             if(hypot(n.x-px,n.z-pz)>65f)continue
             when(n.kind) {
                 0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f,1);draw(tree,n.x,1.75f,n.z,1.65f,2.05f,1.65f,.10f,.31f,.12f,2);draw(tree,n.x,2.55f,n.z,1.30f,1.85f,1.30f,.13f,.39f,.15f,2);draw(tree,n.x,3.20f,n.z,.88f,1.35f,.88f,.18f,.45f,.18f,2)}
-                1 -> draw(rock,n.x,.48f,n.z,1.2f,.85f,1.0f,.42f,.44f,.42f,3)
+                1 -> draw(rock,n.x,.52f,n.z,1.4f,.98f,1.18f,.42f,.44f,.42f,3)
                 2 -> {
-                    draw(tree,n.x,.42f,n.z,.9f,.65f,.9f,.13f,.34f,.12f,2)
+                    draw(tree,n.x,.48f,n.z,1.12f,.78f,1.12f,.13f,.34f,.12f,2)
                     draw(cube,n.x-.22f,.48f,n.z-.18f,.13f,.13f,.13f,.9f,.04f,.07f)
                     draw(cube,n.x+.18f,.52f,n.z+.12f,.13f,.13f,.13f,.95f,.08f,.1f)
                     draw(cube,n.x-.05f,.57f,n.z+.28f,.12f,.12f,.12f,.95f,.1f,.12f)
