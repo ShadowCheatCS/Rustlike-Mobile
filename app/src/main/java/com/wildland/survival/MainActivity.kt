@@ -48,6 +48,10 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var wood = 0
     private var stone = 0
     private var food = 0
+    private var hasAxe = false
+    private var hasPickaxe = false
+    private var equippedTool = "hands"
+    private var inventoryOpen = false
     private var hp = 100
     private var hunger = 100f
     private var thirst = 100f
@@ -79,6 +83,8 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         action(c,width-150f,height-145f,"BUILD")
         action(c,width-150f,height-210f,"EAT")
         action(c,width-150f,height-275f,"HUNT")
+        action(c,width-150f,height-340f,"INVENTORY")
+        if (inventoryOpen) drawInventory(c)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=17f
         if(now-noticeAt<2300L) c.drawText(notice,width/2f,height*.18f,p)
         p.color=Color.argb(150,255,255,255); p.strokeWidth=3f
@@ -93,6 +99,22 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     }
     private fun say(s:String){notice=s;noticeAt=System.currentTimeMillis()}
 
+    private fun drawInventory(c:Canvas) {
+        val l=width/2f-175f; val t=height*.24f; val r=width/2f+175f; val b=t+245f
+        p.color=Color.argb(235,12,20,18); c.drawRoundRect(l,t,r,b,18f,18f,p)
+        p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=21f
+        c.drawText("INVENTORY",width/2f,t+30f,p)
+        p.textSize=15f; p.textAlign=Paint.Align.LEFT
+        c.drawText("Wood: $wood     Stone: $stone     Berries: $food",l+18f,t+61f,p)
+        c.drawText("Equipped: " + when(equippedTool){"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"Hands"},l+18f,t+88f,p)
+        p.color=Color.rgb(58,91,69); c.drawRoundRect(l+14f,t+103f,r-14f,t+157f,10f,10f,p)
+        p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=16f
+        c.drawText(if(hasAxe) "STONE AXE  •  TAP TO EQUIP" else "CRAFT STONE AXE  •  10 WOOD + 5 STONE",width/2f,t+136f,p)
+        p.color=Color.rgb(65,78,100); c.drawRoundRect(l+14f,t+169f,r-14f,t+223f,10f,10f,p)
+        p.color=Color.WHITE
+        c.drawText(if(hasPickaxe) "STONE PICKAXE  •  TAP TO EQUIP" else "CRAFT STONE PICKAXE  •  8 WOOD + 8 STONE",width/2f,t+202f,p)
+    }
+
     override fun onTouchEvent(e:MotionEvent):Boolean {
         val i=e.actionIndex
         val id=e.getPointerId(i)
@@ -100,12 +122,23 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         val y=e.getY(i)
         when(e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if(x>width-170f && y>height-320f) {
+                if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+95f && y<height*.24f+235f) {
+                    val rel=y-(height*.24f)
+                    if(rel<160f) {
+                        if(hasAxe) {equippedTool=if(equippedTool=="axe") "hands" else "axe";say(if(equippedTool=="axe") "Stone axe equipped" else "Hands equipped")}
+                        else if(wood>=10 && stone>=5) {wood-=10;stone-=5;hasAxe=true;equippedTool="axe";say("Stone axe crafted and equipped")}
+                        else say("Need 10 wood + 5 stone")
+                    } else {
+                        if(hasPickaxe) {equippedTool=if(equippedTool=="pickaxe") "hands" else "pickaxe";say(if(equippedTool=="pickaxe") "Stone pickaxe equipped" else "Hands equipped")}
+                        else if(wood>=8 && stone>=8) {wood-=8;stone-=8;hasPickaxe=true;equippedTool="pickaxe";say("Stone pickaxe crafted and equipped")}
+                        else say("Need 8 wood + 8 stone")
+                    }
+                } else if(x>width-170f && y>height-390f) {
                     when {
                         y>height-100f -> {
-                            when(game.gather()) {
-                                1 -> {wood+=2;say("Wood collected")}
-                                2 -> {stone+=2;say("Stone collected")}
+                            when(game.gather(equippedTool)) {
+                                1 -> {wood+=if(equippedTool=="axe") 4 else 2;say(if(equippedTool=="axe") "Wood collected: +4" else "Wood collected: +2")}
+                                2 -> {stone+=if(equippedTool=="pickaxe") 4 else 2;say(if(equippedTool=="pickaxe") "Stone collected: +4" else "Stone collected: +2")}
                                 3 -> {food++;say("Berries collected")}
                                 else -> say("No resource nearby")
                             }
@@ -118,6 +151,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                             if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")}
                             else say("Find berries or hunt animals")
                         }
+                        y>height-360f -> { inventoryOpen=!inventoryOpen }
                         else -> {
                             if(game.hunt()) {food+=2;say("Animal hunted: +2 food")}
                             else say("No animal close in front")
@@ -172,7 +206,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
-    fun gather():Int = synchronized(nodes) {
+    fun gather(tool:String="hands"):Int = synchronized(nodes) {
         val target=nodes.asSequence()
             .filter { it.kind in 0..2 && hypot(it.x-px,it.z-pz)<3.8f }
             .minByOrNull { hypot(it.x-px,it.z-pz) } ?: return@synchronized 0
