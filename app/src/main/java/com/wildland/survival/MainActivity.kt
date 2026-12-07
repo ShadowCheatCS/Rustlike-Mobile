@@ -172,18 +172,26 @@ private class GameRenderer : GLSurfaceView.Renderer {
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
-    fun gather():Int {
-        val fz=cos(yaw);val fx=-sin(yaw)
-        val target=nodes.filter{hypot(it.x-px,it.z-pz)<3.8f}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return 0
-        nodes.remove(target);return if(target.kind==0)1 else 2
+    fun gather():Int = synchronized(nodes) {
+        val target=nodes.asSequence()
+            .filter { it.kind in 0..2 && hypot(it.x-px,it.z-pz)<3.8f }
+            .minByOrNull { hypot(it.x-px,it.z-pz) } ?: return@synchronized 0
+        nodes.remove(target)
+        when(target.kind) {
+            0 -> 1 // дерево: дерево
+            1 -> 2 // камень: камень
+            2 -> 3 // куст: ягоды
+            else -> 0
+        }
     }
-    fun hunt():Boolean {
+    fun hunt():Boolean = synchronized(nodes) {
         val fx=-sin(yaw); val fz=-cos(yaw)
         val target=nodes.filter{it.kind==3}.map{n ->
             val dx=n.x-px; val dz=n.z-pz
             Triple(n,hypot(dx,dz),(dx*fx+dz*fz)/hypot(dx,dz).coerceAtLeast(.01f))
-        }.filter{it.second<5f && it.third>.3f}.minByOrNull{it.second} ?: return false
-        nodes.remove(target.first); return true
+        }.filter{it.second<5f && it.third>.3f}.minByOrNull{it.second} ?: return@synchronized false
+        nodes.remove(target.first)
+        true
     }
     fun build():Boolean= true
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
@@ -209,7 +217,8 @@ private class GameRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(vp,0,proj,0,view,0)
         GLES20.glUseProgram(program)
         draw(ground,0f,-.08f,0f,120f,1f,120f,.25f,.42f,.20f,0)
-        for(n in nodes){
+        val visibleNodes = synchronized(nodes) { nodes.toList() }
+        for(n in visibleNodes){
             if(hypot(n.x-px,n.z-pz)>65f)continue
             when(n.kind) {
                 0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f,1);draw(tree,n.x,2.4f,n.z,1.5f,2.5f,1.5f,.12f,.39f,.16f,2)}
