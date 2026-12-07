@@ -1,0 +1,206 @@
+package com.wildland.survival
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.View
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import kotlin.math.*
+import kotlin.random.Random
+
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        setContentView(SurvivalView())
+    }
+}
+
+private data class ResourceNode(val x: Float, val y: Float, val kind: Int, var amount: Int = 4)
+
+private class SurvivalView : View(this@MainActivity) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val nodes = mutableListOf<ResourceNode>()
+    private var px = 1200f
+    private var py = 1200f
+    private var wood = 0
+    private var stone = 0
+    private var health = 100
+    private var built = 0
+    private var moveX = 0f
+    private var moveY = 0f
+    private var last = System.currentTimeMillis()
+    private var message = "Find trees and rocks. Gather resources!"
+    private var messageUntil = 0L
+    private val world = 2400f
+    private var downX = 0f
+    private var downY = 0f
+    private var pointer = -1
+
+    init {
+        val r = Random(23)
+        repeat(95) {
+            var x = r.nextFloat() * world
+            var y = r.nextFloat() * world
+            if (hypot(x - px, y - py) < 150f) x += 260f
+            nodes.add(ResourceNode(x, y, if (r.nextInt(100) < 65) 0 else 1))
+        }
+        isFocusable = true
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val now = System.currentTimeMillis()
+        val dt = ((now - last).coerceAtMost(50L)) / 1000f
+        last = now
+        px = (px + moveX * 190f * dt).coerceIn(30f, world - 30f)
+        py = (py + moveY * 190f * dt).coerceIn(30f, world - 30f)
+
+        c.drawColor(Color.rgb(83, 112, 67))
+        val camX = px - w / 2f
+        val camY = py - h / 2f
+        p.color = Color.argb(35, 20, 35, 15)
+        for (i in 0..22) for (j in 0..14) {
+            val x = i * 120f - camX % 120f
+            val y = j * 120f - camY % 120f
+            c.drawCircle(x, y, 2.5f, p)
+        }
+        nodes.forEach { n ->
+            if (n.amount <= 0) return@forEach
+            val x = n.x - camX
+            val y = n.y - camY
+            if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return@forEach
+            if (n.kind == 0) {
+                p.color = Color.rgb(91, 61, 37)
+                c.drawRect(x - 5, y + 8, x + 5, y + 29, p)
+                p.color = Color.rgb(31, 92, 48)
+                c.drawCircle(x, y, 24f, p)
+                p.color = Color.rgb(45, 115, 58)
+                c.drawCircle(x - 8, y - 7, 15f, p)
+            } else {
+                p.color = Color.rgb(111, 115, 108)
+                c.drawCircle(x, y + 5, 17f, p)
+                p.color = Color.rgb(151, 155, 145)
+                c.drawCircle(x - 6, y - 3, 8f, p)
+            }
+        }
+        repeat(built) { i ->
+            val bx = w * .5f + (i % 3 - 1) * 55f
+            val by = h * .5f + 48f + (i / 3) * 45f
+            p.color = Color.rgb(128, 83, 48)
+            c.drawRect(bx - 20, by - 15, bx + 20, by + 15, p)
+            p.color = Color.rgb(87, 57, 35)
+            c.drawRect(bx - 20, by - 15, bx + 20, by - 9, p)
+        }
+        // Player
+        p.color = Color.rgb(35, 45, 52)
+        c.drawCircle(w / 2f, h / 2f + 8, 15f, p)
+        p.color = Color.rgb(218, 183, 142)
+        c.drawCircle(w / 2f, h / 2f - 10, 9f, p)
+
+        drawHud(c, w, h)
+        if (now < messageUntil) {
+            p.color = Color.WHITE; p.textSize = 20f; p.textAlign = Paint.Align.CENTER
+            c.drawText(message, w / 2f, h * .19f, p)
+        }
+        postInvalidateOnAnimation()
+    }
+
+    private fun drawHud(c: Canvas, w: Float, h: Float) {
+        p.color = Color.argb(190, 15, 20, 18)
+        c.drawRoundRect(RectF(18f, 16f, 270f, 100f), 14f, 14f, p)
+        p.color = Color.WHITE; p.textAlign = Paint.Align.LEFT; p.textSize = 19f
+        c.drawText("♥ $health    WOOD $wood    STONE $stone", 32f, 48f, p)
+        p.textSize = 13f; p.color = Color.LTGRAY
+        c.drawText("WILDLAND  •  DAY 1", 32f, 76f, p)
+        // Action buttons
+        button(c, w - 148f, h - 78f, "GATHER")
+        button(c, w - 148f, h - 142f, "CRAFT")
+        button(c, w - 148f, h - 206f, "HIT")
+        // Movement pad
+        p.color = Color.argb(75, 255, 255, 255)
+        c.drawCircle(92f, h - 92f, 57f, p)
+        p.color = Color.argb(140, 230, 230, 220)
+        c.drawCircle(92f + moveX * 27f, h - 92f + moveY * 27f, 22f, p)
+    }
+
+    private fun button(c: Canvas, x: Float, y: Float, label: String) {
+        p.color = Color.argb(190, 20, 27, 24)
+        c.drawRoundRect(x, y, x + 122f, y + 50f, 12f, 12f, p)
+        p.color = Color.WHITE; p.textSize = 16f; p.textAlign = Paint.Align.CENTER
+        c.drawText(label, x + 61f, y + 31f, p)
+    }
+
+    private fun notify(text: String) {
+        message = text
+        messageUntil = System.currentTimeMillis() + 1800
+    }
+
+    private fun gather() {
+        val target = nodes.filter { it.amount > 0 && hypot(it.x - px, it.y - py) < 95f }
+            .minByOrNull { hypot(it.x - px, it.y - py) }
+        if (target == null) { notify("Move closer to a tree or rock"); return }
+        target.amount--
+        if (target.kind == 0) { wood += 2; notify("+2 wood") }
+        else { stone += 2; notify("+2 stone") }
+    }
+
+    private fun craft() {
+        if (wood >= 8 && stone >= 4) {
+            wood -= 8; stone -= 4; built++; notify("Shelter foundation placed!")
+        } else notify("Need 8 wood and 4 stone to build")
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val x = e.x
+        val y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                pointer = e.getPointerId(e.actionIndex)
+                downX = x; downY = y
+                handleTap(x, y)
+                updateMove(x, y)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val idx = (0 until e.pointerCount).firstOrNull { e.getPointerId(it) == pointer }
+                if (idx != null) updateMove(e.getX(idx), e.getY(idx))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                if (e.getPointerId(e.actionIndex) == pointer) {
+                    moveX = 0f; moveY = 0f; pointer = -1
+                }
+            }
+        }
+        return true
+    }
+
+    private fun updateMove(x: Float, y: Float) {
+        if (downX < width * .42f && downY > height * .48f) {
+            var dx = x - downX; var dy = y - downY
+            val len = hypot(dx, dy).coerceAtLeast(1f)
+            moveX = (dx / len).coerceIn(-1f, 1f)
+            moveY = (dy / len).coerceIn(-1f, 1f)
+        }
+    }
+
+    private fun handleTap(x: Float, y: Float) {
+        val h = height.toFloat()
+        if (x > width - 165f) {
+            when {
+                y > h - 100f -> gather()
+                y > h - 165f -> craft()
+                y > h - 230f -> { health = (health - 2).coerceAtLeast(1); notify("You swing your tool") }
+            }
+        }
+    }
+}
