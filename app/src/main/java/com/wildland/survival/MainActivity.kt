@@ -34,6 +34,11 @@ private class SurvivalView(context: android.content.Context) : View(context) {
     private var wood = 0
     private var stone = 0
     private var health = 100
+    private var hunger = 100f
+    private var thirst = 100f
+    private var food = 0
+    private var gameTime = 0f
+    private var survivalTick = 0f
     private var built = 0
     private var moveX = 0f
     private var moveY = 0f
@@ -63,10 +68,14 @@ private class SurvivalView(context: android.content.Context) : View(context) {
         val now = System.currentTimeMillis()
         val dt = ((now - last).coerceAtMost(50L)) / 1000f
         last = now
+        gameTime += dt
+        survivalTick += dt
+        if (survivalTick >= 2f) { survivalTick = 0f; hunger = (hunger - 0.6f).coerceAtLeast(0f); thirst = (thirst - 0.9f).coerceAtLeast(0f); if (hunger <= 0f || thirst <= 0f) health = (health - 1).coerceAtLeast(0) }
         px = (px + moveX * 190f * dt).coerceIn(30f, world - 30f)
         py = (py + moveY * 190f * dt).coerceIn(30f, world - 30f)
 
-        c.drawColor(Color.rgb(83, 112, 67))
+        val night = (gameTime % 180f) > 122f
+        c.drawColor(if (night) Color.rgb(38, 55, 53) else Color.rgb(83, 112, 67))
         val camX = px - w / 2f
         val camY = py - h / 2f
         p.color = Color.argb(35, 20, 35, 15)
@@ -80,7 +89,8 @@ private class SurvivalView(context: android.content.Context) : View(context) {
             val x = n.x - camX
             val y = n.y - camY
             if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return@forEach
-            if (n.kind == 0) {
+            if (n.kind == 2) { p.color = Color.rgb(48, 104, 49); c.drawCircle(x, y, 15f, p); p.color = Color.RED; c.drawCircle(x - 5, y - 4, 4f, p); c.drawCircle(x + 6, y + 3, 4f, p)
+            } else if (n.kind == 0) {
                 p.color = Color.rgb(91, 61, 37)
                 c.drawRect(x - 5, y + 8, x + 5, y + 29, p)
                 p.color = Color.rgb(31, 92, 48)
@@ -120,13 +130,17 @@ private class SurvivalView(context: android.content.Context) : View(context) {
         p.color = Color.argb(190, 15, 20, 18)
         c.drawRoundRect(RectF(18f, 16f, 270f, 100f), 14f, 14f, p)
         p.color = Color.WHITE; p.textAlign = Paint.Align.LEFT; p.textSize = 19f
-        c.drawText("♥ $health    WOOD $wood    STONE $stone", 32f, 48f, p)
+        c.drawText("♥ $health  W $wood  S $stone", 32f, 43f, p)
+        p.textSize = 13f; p.color = Color.YELLOW
+        c.drawText("HUNGER " + hunger.toInt() + " WATER " + thirst.toInt() + " FOOD " + food, 32f, 65f, p)
         p.textSize = 13f; p.color = Color.LTGRAY
-        c.drawText("WILDLAND  •  DAY 1", 32f, 76f, p)
+        p.textSize = 12f; p.color = Color.LTGRAY
+        c.drawText("WILDLAND • DAY " + (1 + (gameTime / 180f).toInt()) + if (night) " NIGHT" else " DAY", 32f, 88f, p)
         // Action buttons
         button(c, w - 148f, h - 78f, "GATHER")
         button(c, w - 148f, h - 142f, "CRAFT")
         button(c, w - 148f, h - 206f, "HIT")
+        button(c, w - 148f, h - 270f, "EAT")
         // Movement pad
         p.color = Color.argb(75, 255, 255, 255)
         c.drawCircle(92f, h - 92f, 57f, p)
@@ -152,8 +166,11 @@ private class SurvivalView(context: android.content.Context) : View(context) {
         if (target == null) { notify("Move closer to a tree or rock"); return }
         target.amount--
         if (target.kind == 0) { wood += 2; notify("+2 wood") }
-        else { stone += 2; notify("+2 stone") }
+        else if (target.kind == 1) { stone += 2; notify("+2 stone") }
+        else { food++; notify("+1 berry") }
     }
+
+    private fun eat() { if (food > 0) { food--; hunger = (hunger + 30f).coerceAtMost(100f); thirst = (thirst + 5f).coerceAtMost(100f); notify("Ate a berry") } else notify("Find berry bushes first") }
 
     private fun craft() {
         if (wood >= 8 && stone >= 4) {
@@ -199,7 +216,8 @@ private class SurvivalView(context: android.content.Context) : View(context) {
             when {
                 y > h - 100f -> gather()
                 y > h - 165f -> craft()
-                y > h - 230f -> { health = (health - 2).coerceAtLeast(1); notify("You swing your tool") }
+                y > h - 230f -> { notify("You swing your tool") }
+                y > h - 294f -> eat()
             }
         }
     }
