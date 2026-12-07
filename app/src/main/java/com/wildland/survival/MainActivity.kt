@@ -399,7 +399,106 @@ private class GameRenderer : GLSurfaceView.Renderer {
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
         GLES20.glClearColor(.48f,.68f,.78f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         val vs="attribute vec3 aPos; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vWorld; void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;gl_Position=uMVP*vec4(aPos,1.0);}"
-        val fs="precision mediump float; uniform vec4 uColor; uniform int uMaterial; uniform vec3 uCamera; varying vec3 vWorld; float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);} float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} void main(){vec3 p=vWorld; float n=hash(floor(p*5.0)); float fine=hash(floor(p*19.0)); vec3 c=uColor.rgb; if(uMaterial==0){float patch=hash2(floor(p.xz*1.7));float blades=hash2(floor(p.xz*24.0));float soil=hash2(floor(p.xz*4.0));c*=0.67+patch*0.25+fine*0.10+blades*0.10;c=mix(c,c*vec3(0.78,0.70,0.53),smoothstep(0.66,0.92,soil)*0.28);} else if(uMaterial==1){float grain=sin(p.y*38.0+sin(p.x*7.0)*2.0)*0.07;c*=0.78+grain+n*0.22;} else if(uMaterial==2){float fleck=hash(floor(p*11.0));c*=0.62+fleck*0.62;} else if(uMaterial==3){float strata=sin((p.x+p.y+p.z)*23.0)*0.08;c*=0.68+n*0.34+strata;} else if(uMaterial==4){c*=0.82+fine*0.28;} else if(uMaterial==5){float fur=hash(floor(p*34.0));c*=0.76+fur*0.34;}float light=0.82+0.18*max(0.0,normalize(vec3(0.35,1.0,0.25)).y);c*=light;float d=distance(vWorld,uCamera);float fog=smoothstep(42.0,105.0,d);vec3 fogColor=vec3(0.58,0.72,0.75);c=mix(c,fogColor,fog);gl_FragColor=vec4(c,1.0);}"
+        val fs="""
+            precision mediump float;
+            uniform vec4 uColor;
+            uniform int uMaterial;
+            uniform vec3 uCamera;
+            varying vec3 vWorld;
+
+            float hash2(vec2 p) {
+                p = fract(p * vec2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return fract(p.x * p.y);
+            }
+            float hash3(vec3 p) {
+                p = fract(p * 0.1031);
+                p += dot(p, p.yzx + 33.33);
+                return fract((p.x + p.y) * p.z);
+            }
+            float noise2(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash2(i), hash2(i + vec2(1.0,0.0)), f.x),
+                           mix(hash2(i + vec2(0.0,1.0)), hash2(i + vec2(1.0,1.0)), f.x), f.y);
+            }
+            float noise3(vec3 p) {
+                vec3 i = floor(p);
+                vec3 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                float a = mix(hash3(i), hash3(i + vec3(1.0,0.0,0.0)), f.x);
+                float b = mix(hash3(i + vec3(0.0,1.0,0.0)), hash3(i + vec3(1.0,1.0,0.0)), f.x);
+                float c = mix(hash3(i + vec3(0.0,0.0,1.0)), hash3(i + vec3(1.0,0.0,1.0)), f.x);
+                float d = mix(hash3(i + vec3(0.0,1.0,1.0)), hash3(i + vec3(1.0,1.0,1.0)), f.x);
+                return mix(mix(a,b,f.y), mix(c,d,f.y), f.z);
+            }
+            float fbm(vec3 p) {
+                float v = 0.0;
+                v += noise3(p) * 0.57;
+                v += noise3(p * 2.03) * 0.27;
+                v += noise3(p * 4.11) * 0.11;
+                v += noise3(p * 8.17) * 0.05;
+                return v;
+            }
+            void main() {
+                vec3 p = vWorld;
+                vec3 c = uColor.rgb;
+                float broad = noise3(p * 1.15);
+                float medium = fbm(p * 3.2);
+                float fine = noise3(p * 24.0);
+
+                if (uMaterial == 0) {
+                    vec2 xz = p.xz;
+                    float patch = noise2(xz * 0.48);
+                    float soil = noise2(xz * 2.8);
+                    float grass = noise2(xz * 18.0);
+                    float blades = noise2(vec2(xz.x * 47.0 + noise2(xz*3.0), xz.y * 13.0));
+                    vec3 lush = c * vec3(0.72, 1.12, 0.68);
+                    vec3 dry = c * vec3(1.22, 0.91, 0.58);
+                    vec3 dirt = c * vec3(0.53, 0.43, 0.29);
+                    c = mix(dirt, lush, smoothstep(0.28, 0.68, patch));
+                    c = mix(c, dry, smoothstep(0.56, 0.82, soil) * 0.42);
+                    c *= 0.82 + grass * 0.22 + blades * 0.12;
+                    float fleck = step(0.84, noise2(xz * 85.0));
+                    c = mix(c, c * vec3(0.62,0.72,0.48), fleck * 0.22);
+                } else if (uMaterial == 1) {
+                    float rings = sin(p.y * 42.0 + noise2(p.xz*7.0)*3.0);
+                    float grain = noise2(vec2(p.x*19.0 + noise2(p.zy*4.0), p.y*3.5));
+                    float cracks = smoothstep(0.72,0.91,noise2(vec2(p.x*31.0,p.y*5.0)));
+                    c *= 0.68 + grain*0.42 + rings*0.055;
+                    c *= 1.0 - cracks*0.24;
+                    c *= vec3(1.12,0.88,0.66);
+                } else if (uMaterial == 2) {
+                    float leafNoise = fbm(p * 7.5);
+                    float clusters = noise3(p * 15.0);
+                    float shadowPockets = smoothstep(0.42,0.72,noise3(p*5.0));
+                    c *= 0.57 + leafNoise*0.75 + clusters*0.22;
+                    c = mix(c*vec3(0.55,0.68,0.48),c,shadowPockets);
+                    float highlights = smoothstep(0.76,0.94,noise3(p*31.0));
+                    c += vec3(0.035,0.075,0.025)*highlights;
+                } else if (uMaterial == 3) {
+                    float stone = fbm(p * 10.0);
+                    float pores = noise3(p * 42.0);
+                    float pits = smoothstep(0.68,0.9,pores);
+                    float veins = sin((p.x+p.y*0.72+p.z*0.83)*17.0 + medium*5.0);
+                    c *= 0.62 + stone*0.72 + veins*0.045;
+                    c *= 1.0 - pits*0.26;
+                    c *= vec3(1.04,1.02,0.97);
+                } else {
+                    c *= 0.78 + fine*0.32 + broad*0.12;
+                }
+
+                float sun = 0.88 + 0.12 * max(0.0, normalize(vec3(0.38,1.0,0.24)).y);
+                float verticalShade = 0.94 + 0.06 * clamp(p.y*0.18 + 0.5,0.0,1.0);
+                c *= sun * verticalShade;
+                float d = distance(vWorld,uCamera);
+                float fog = smoothstep(48.0,112.0,d);
+                vec3 fogColor = vec3(0.60,0.72,0.70);
+                c = mix(c,fogColor,fog);
+                gl_FragColor = vec4(c,1.0);
+            }
+        """.trimIndent()
         program=GLES20.glCreateProgram()
         val v=shader(GLES20.GL_VERTEX_SHADER,vs);val f=shader(GLES20.GL_FRAGMENT_SHADER,fs)
         GLES20.glAttachShader(program,v);GLES20.glAttachShader(program,f);GLES20.glLinkProgram(program)
