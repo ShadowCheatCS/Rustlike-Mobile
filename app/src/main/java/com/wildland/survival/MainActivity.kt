@@ -39,10 +39,12 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var leftId = -1
     private var rightId = -1
-    private var lx = 0f
-    private var ly = 0f
-    private var lastX = 0f
-    private var lastY = 0f
+    private var originX = 0f
+    private var originY = 0f
+    private var knobX = 0f
+    private var knobY = 0f
+    private var lookX = 0f
+    private var lookY = 0f
     private var wood = 0
     private var stone = 0
     private var food = 0
@@ -50,27 +52,33 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var hunger = 100f
     private var thirst = 100f
     private var notice = "WILDLAND 3D  •  SURVIVE"
-    private var noticeAt = 0L
+    private var noticeAt = System.currentTimeMillis()
     private var tick = System.currentTimeMillis()
+
     override fun onDraw(c: Canvas) {
         val now = System.currentTimeMillis()
-        val dt = ((now - tick).coerceAtMost(1000L))/1000f
+        val dt = ((now - tick).coerceAtMost(1000L)) / 1000f
         tick = now
-        hunger = (hunger - dt*.12f).coerceAtLeast(0f)
-        thirst = (thirst - dt*.18f).coerceAtLeast(0f)
+        hunger = (hunger - dt * .12f).coerceAtLeast(0f)
+        thirst = (thirst - dt * .18f).coerceAtLeast(0f)
         if (hunger == 0f || thirst == 0f) hp = (hp - 1).coerceAtLeast(0)
         p.color = Color.argb(175, 10, 17, 15)
-        c.drawRoundRect(18f,18f,330f,112f,16f,16f,p)
+        c.drawRoundRect(18f,18f,360f,112f,16f,16f,p)
         p.color = Color.WHITE; p.textSize=19f; p.textAlign=Paint.Align.LEFT
-        c.drawText("♥ $hp    WOOD $wood    STONE $stone",32f,48f,p)
+        c.drawText("♥ " + hp + "   WOOD " + wood + "   STONE " + stone,32f,48f,p)
         p.textSize=14f; p.color=Color.rgb(240,210,120)
-        c.drawText("FOOD $food   HUNGER ${hunger.toInt()}   WATER ${thirst.toInt()}",32f,76f,p)
-        p.color=Color.argb(100,255,255,255); c.drawCircle(92f,height-105f, sixty(),p)
-        p.color=Color.argb(170,230,230,220); c.drawCircle(92f+lx*28f,height-105f+ly*28f,22f,p)
+        c.drawText("FOOD " + food + "   HUNGER " + hunger.toInt() + "   WATER " + thirst.toInt(),32f,76f,p)
+
+        val cx = if (leftId == -1) 92f else originX
+        val cy = if (leftId == -1) height-105f else originY
+        p.color=Color.argb(105,255,255,255); c.drawCircle(cx,cy,60f,p)
+        p.color=Color.argb(190,230,230,220)
+        c.drawCircle(if(leftId == -1) cx else knobX,if(leftId == -1) cy else knobY,23f,p)
+
         action(c,width-150f,height-80f,"GATHER")
         action(c,width-150f,height-145f,"BUILD")
         action(c,width-150f,height-210f,"EAT")
-        action(c,width-150f,height-275f,"HIT")
+        action(c,width-150f,height-275f,"HUNT")
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=17f
         if(now-noticeAt<2300L) c.drawText(notice,width/2f,height*.18f,p)
         p.color=Color.argb(150,255,255,255); p.strokeWidth=3f
@@ -78,37 +86,68 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         c.drawLine(width*.70f,height*.46f,width*.70f,height*.50f,p)
         postInvalidateOnAnimation()
     }
-    private fun sixty()=58f
+
     private fun action(c:Canvas,x:Float,y:Float,s:String) {
         p.color=Color.argb(190,16,24,21); c.drawRoundRect(x,y,x+126f,y+49f,12f,12f,p)
         p.color=Color.WHITE;p.textSize=16f;p.textAlign=Paint.Align.CENTER;c.drawText(s,x+63f,y+31f,p)
     }
     private fun say(s:String){notice=s;noticeAt=System.currentTimeMillis()}
+
     override fun onTouchEvent(e:MotionEvent):Boolean {
-        val i=e.actionIndex; val id=e.getPointerId(i); val x=e.getX(i); val y=e.getY(i)
-        when(e.actionMasked){
-            MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
-                if(x<width*.43f && y>height*.48f){leftId=id;lx=0f;ly=0f;lastX=x;lastY=y}
-                else if(x>width*.43f && y<height-300f){rightId=id;lastX=x;lastY=y}
-                else if(x>width-170f){
-                    when { y>height-100f -> { val got=game.gather(); if(got==1)wood+=2 else if(got==2)stone+=2 else if(got==3)food++; say(if(got==0)"No resource nearby" else "Resource collected") }
-                        y>height-165f -> say(if(game.build())"Foundation placed" else "Need 8 wood + 4 stone").also { if(wood>=8&&stone>=4){wood-=8;stone-=4} }
-                        y>height-230f -> {if(food>0){food--;hunger=(hunger+30).coerceAtMost(100f);thirst=(thirst+5).coerceAtMost(100f);say("Berry eaten")}else say("Find berries first")}
-                        else -> say("You swing your tool")
+        val i=e.actionIndex
+        val id=e.getPointerId(i)
+        val x=e.getX(i)
+        val y=e.getY(i)
+        when(e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if(x>width-170f && y>height-320f) {
+                    when {
+                        y>height-100f -> {
+                            when(game.gather()) {
+                                1 -> {wood+=2;say("Wood collected")}
+                                2 -> {stone+=2;say("Stone collected")}
+                                3 -> {food++;say("Berries collected")}
+                                else -> say("No resource nearby")
+                            }
+                        }
+                        y>height-165f -> {
+                            if(wood>=8 && stone>=4) {wood-=8;stone-=4;game.build();say("Foundation placed")}
+                            else say("Need 8 wood + 4 stone")
+                        }
+                        y>height-230f -> {
+                            if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")}
+                            else say("Find berries or hunt animals")
+                        }
+                        else -> {
+                            if(game.hunt()) {food+=2;say("Animal hunted: +2 food")}
+                            else say("No animal close in front")
+                        }
                     }
+                } else if(x<width*.43f && y>height*.48f && leftId==-1) {
+                    leftId=id;originX=x;originY=y;knobX=x;knobY=y;game.setMove(0f,0f)
+                } else if(x>=width*.43f && rightId==-1) {
+                    rightId=id;lookX=x;lookY=y
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                for(k in 0 until e.pointerCount){
-                    val pid=e.getPointerId(k);val xx=e.getX(k);val yy=e.getY(k)
-                    if(pid==leftId){val dx=xx-lastX;val dy=yy-lastY;val len=hypot(dx,dy).coerceAtLeast(1f);lx=(dx/len).coerceIn(-1f,1f);ly=(dy/len).coerceIn(-1f,1f);game.setMove(lx,ly)}
-                    if(pid==rightId){game.look((xx-lastX)*.004f,(yy-lastY)*.003f)}
-                    if(pid==leftId||pid==rightId){lastX=xx;lastY=yy}
+                for(k in 0 until e.pointerCount) {
+                    val pid=e.getPointerId(k)
+                    val xx=e.getX(k);val yy=e.getY(k)
+                    if(pid==leftId) {
+                        val dx=xx-originX;val dy=yy-originY
+                        val len=hypot(dx,dy)
+                        val scale=if(len>58f) 58f/len else 1f
+                        knobX=originX+dx*scale;knobY=originY+dy*scale
+                        game.setMove((dx/58f).coerceIn(-1f,1f), (dy/58f).coerceIn(-1f,1f))
+                    } else if(pid==rightId) {
+                        game.look((xx-lookX)*.0032f,(yy-lookY)*.0025f)
+                        lookX=xx;lookY=yy
+                    }
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
-                if(id==leftId){leftId=-1;lx=0f;ly=0f;game.setMove(0f,0f)}
-                if(id==rightId)rightId=-1
+                if(id==leftId || e.actionMasked==MotionEvent.ACTION_CANCEL) {leftId=-1;game.setMove(0f,0f)}
+                if(id==rightId || e.actionMasked==MotionEvent.ACTION_CANCEL) rightId=-1
             }
         }
         return true
@@ -128,6 +167,8 @@ private class GameRenderer : GLSurfaceView.Renderer {
     init {
         val r=kotlin.random.Random(42)
         repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
+        repeat(28){ val a=r.nextFloat()*6.28318f; val d=9f+r.nextFloat()*38f; nodes.add(Node(cos(a)*d,sin(a)*d,2)) }
+        repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3)) }
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch+dy).coerceIn(-.65f,.65f)}
@@ -135,6 +176,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
         val fz=cos(yaw);val fx=-sin(yaw)
         val target=nodes.filter{hypot(it.x-px,it.z-pz)<3.8f}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return 0
         nodes.remove(target);return if(target.kind==0)1 else 2
+    }
+    fun hunt():Boolean {
+        val fx=-sin(yaw); val fz=-cos(yaw)
+        val target=nodes.filter{it.kind==3}.map{n ->
+            val dx=n.x-px; val dz=n.z-pz
+            Triple(n,hypot(dx,dz),(dx*fx+dz*fz)/hypot(dx,dz).coerceAtLeast(.01f))
+        }.filter{it.second<5f && it.third>.3f}.minByOrNull{it.second} ?: return false
+        nodes.remove(target.first); return true
     }
     fun build():Boolean= true
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
@@ -162,8 +211,29 @@ private class GameRenderer : GLSurfaceView.Renderer {
         draw(ground,0f,-.08f,0f,120f,1f,120f,.22f,.39f,.19f)
         for(n in nodes){
             if(hypot(n.x-px,n.z-pz)>65f)continue
-            if(n.kind==0){draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f);draw(tree,n.x,2.4f,n.z,1.5f,2.5f,1.5f,.12f,.39f,.16f)}
-            else draw(rock,n.x,.48f,n.z,1.2f,.85f,1.0f,.42f,.44f,.42f)
+            when(n.kind) {
+                0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f);draw(tree,n.x,2.4f,n.z,1.5f,2.5f,1.5f,.12f,.39f,.16f)}
+                1 -> draw(rock,n.x,.48f,n.z,1.2f,.85f,1.0f,.42f,.44f,.42f)
+                2 -> {
+                    draw(tree,n.x,.42f,n.z,.9f,.65f,.9f,.13f,.34f,.12f)
+                    draw(cube,n.x-.22f,.48f,n.z-.18f,.13f,.13f,.13f,.9f,.04f,.07f)
+                    draw(cube,n.x+.18f,.52f,n.z+.12f,.13f,.13f,.13f,.95f,.08f,.1f)
+                    draw(cube,n.x-.05f,.57f,n.z+.28f,.12f,.12f,.12f,.95f,.1f,.12f)
+                }
+                3 -> {
+                    n.phase += dt
+                    n.x += sin(n.phase*.7f)*dt*.35f
+                    n.z += cos(n.phase*.53f)*dt*.3f
+                    val bob=sin(n.phase*3f)*.035f
+                    draw(cube,n.x,.9f+bob,n.z,.95f,.58f,.42f,.48f,.29f,.15f)
+                    draw(cube,n.x,1.28f+bob,n.z-.27f,.28f,.58f,.27f,.52f,.32f,.17f)
+                    draw(cube,n.x,1.57f+bob,n.z-.36f,.34f,.3f,.32f,.55f,.35f,.19f)
+                    draw(cube,n.x-.13f,1.82f+bob,n.z-.4f,.09f,.28f,.09f,.3f,.2f,.1f)
+                    draw(cube,n.x+.13f,1.82f+bob,n.z-.4f,.09f,.28f,.09f,.3f,.2f,.1f)
+                    for(dx in listOf(-.3f,.3f)) for(dz in listOf(-.12f,.12f))
+                        draw(cube,n.x+dx,.38f,n.z+dz,.12f,.65f,.12f,.25f,.16f,.09f)
+                }
+            }
         }
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
