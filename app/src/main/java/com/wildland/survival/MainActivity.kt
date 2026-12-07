@@ -474,7 +474,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private var last=System.nanoTime()
     private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0)
     private val nodes=ArrayList<Node>()
-    private val tree=meshSphere(9,12); private val animal=meshSphere(12,16); private val trunk=meshCylinder(10); private val cube=meshCube(); private val rock=meshSphere(7,10); private val ground=meshPlane()
+    private val tree=meshSphere(12,18); private val animal=meshSphere(16,22); private val trunk=meshCylinder(16); private val cube=meshCube(); private val rock=meshSphere(12,16); private val ground=meshPlane()
     init {
         val r=kotlin.random.Random(42)
         repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
@@ -507,13 +507,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
     fun build():Boolean= true
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
         GLES20.glClearColor(.48f,.68f,.78f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        val vs="attribute vec3 aPos; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vWorld; void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;gl_Position=uMVP*vec4(aPos,1.0);}"
+        val vs="attribute vec3 aPos; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vWorld; varying vec3 vLocal; void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vLocal=aPos;gl_Position=uMVP*vec4(aPos,1.0);}"
         val fs="""
             precision mediump float;
             uniform vec4 uColor;
             uniform int uMaterial;
             uniform vec3 uCamera;
             varying vec3 vWorld;
+            varying vec3 vLocal;
 
             float hash2(vec2 p) {
                 p = fract(p * vec2(123.34, 456.21));
@@ -551,6 +552,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
                 return v;
             }
             void main() {
+                if (uMaterial == 4) {
+                    float radius = length(vLocal.xz);
+                    float softEdge = 1.0 - smoothstep(0.08, 1.0, radius);
+                    float core = 1.0 - smoothstep(0.0, 0.58, radius);
+                    float alpha = (softEdge * 0.15 + core * 0.055) * uColor.a;
+                    gl_FragColor = vec4(0.012, 0.018, 0.012, alpha);
+                    return;
+                }
                 vec3 p = vWorld;
                 vec3 c = uColor.rgb;
                 float broad = noise3(p * 1.15);
@@ -598,9 +607,11 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     c *= 0.78 + fine*0.32 + broad*0.12;
                 }
 
-                float sun = 0.88 + 0.12 * max(0.0, normalize(vec3(0.38,1.0,0.24)).y);
-                float verticalShade = 0.94 + 0.06 * clamp(p.y*0.18 + 0.5,0.0,1.0);
-                c *= sun * verticalShade;
+                vec3 lightDir = normalize(vec3(-0.42, 0.88, 0.30));
+                float sun = 0.82 + 0.18 * max(0.0, lightDir.y);
+                float verticalShade = 0.88 + 0.12 * clamp(p.y*0.22 + 0.5,0.0,1.0);
+                float ambientVariation = 0.94 + 0.06 * noise3(p * 1.7);
+                c *= sun * verticalShade * ambientVariation;
                 float d = distance(vWorld,uCamera);
                 float fog = smoothstep(48.0,112.0,d);
                 vec3 fogColor = vec3(0.60,0.72,0.70);
@@ -629,6 +640,21 @@ private class GameRenderer : GLSurfaceView.Renderer {
         GLES20.glUniform3f(cameraUniform,px,eyeY,pz)
         draw(ground,0f,-.08f,0f,120f,1f,120f,.25f,.42f,.20f,0)
         val visibleNodes = synchronized(nodes) { nodes.toList() }
+        // Soft contact shadows: layered radial falloff keeps every object grounded.
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+        for(n in visibleNodes) {
+            if(hypot(n.x-px,n.z-pz)>65f) continue
+            when(n.kind) {
+                0 -> draw(rock,n.x+.34f,-.052f,n.z+.24f,2.25f,.018f,1.72f,1f,1f,1f,4)
+                1 -> draw(rock,n.x+.24f,-.052f,n.z+.18f,1.95f,.018f,1.62f,1f,1f,1f,4)
+                2 -> draw(rock,n.x+.20f,-.052f,n.z+.14f,1.55f,.016f,1.28f,1f,1f,1f,4)
+                3 -> draw(rock,n.x+.12f,-.052f,n.z+.10f,1.18f,.014f,.82f,1f,1f,1f,4)
+            }
+        }
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
         for(n in visibleNodes){
             if(hypot(n.x-px,n.z-pz)>65f)continue
             when(n.kind) {
@@ -715,7 +741,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
         Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
         var buf=meshBuffers[mesh];if(buf==null){buf=ByteBuffer.allocateDirect(mesh.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(mesh).position(0);meshBuffers[mesh]=buf}
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uMVP"),1,false,mvp,0)
-        GLES20.glUniform4f(color,r,g,b,1f);GLES20.glUniform1i(material,mat);GLES20.glUniformMatrix4fv(modelUniform,1,false,model,0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
+        GLES20.glUniform4f(color,r,g,b,if(mat==4) 1f else 1f);GLES20.glUniform1i(material,mat);GLES20.glUniformMatrix4fv(modelUniform,1,false,model,0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
     }
     companion object {
         private fun meshPlane():FloatArray {val s=1f;return floatArrayOf(-s,0f,-s,s,0f,-s,s,0f,s,-s,0f,-s,s,0f,s,-s,0f,s)}
