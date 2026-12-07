@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var renderer: GameRenderer
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LocaleText.language = getSharedPreferences("wildland_settings", MODE_PRIVATE).getString("language", "ru") ?: "ru"
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
         showMainMenu()
     }
@@ -30,7 +31,7 @@ class MainActivity : Activity() {
 
     private fun styledButton(label: String, primary: Boolean = false, onClick: () -> Unit): android.widget.TextView {
         return android.widget.TextView(this).apply {
-            text = label
+            text = LocaleText.t(label)
             gravity = android.view.Gravity.CENTER
             textSize = 15f
             letterSpacing = .08f
@@ -72,12 +73,7 @@ class MainActivity : Activity() {
         content.addView(play, android.widget.LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) })
         val servers = styledButton("ВЫБОР СЕРВЕРА") { showServerLobby() }
         content.addView(servers, android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(9) })
-        val settings = styledButton("НАСТРОЙКИ") {
-            val options = arrayOf("Графика: средняя", "Качество теней: стандартное", "Управление: сенсорное")
-            android.app.AlertDialog.Builder(this).setTitle("НАСТРОЙКИ").setItems(options) { _, which ->
-                android.widget.Toast.makeText(this, options[which], android.widget.Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("ЗАКРЫТЬ", null).show()
-        }
+        val settings = styledButton("НАСТРОЙКИ") { showSettings() }
         content.addView(settings, android.widget.LinearLayout.LayoutParams(-1, dp(48)))
         val bottom = android.widget.TextView(this).apply {
             text = "EARLY ACCESS  •  BUILD 0.4\nLOCAL WORLD  •  NO ONLINE PLAYERS"
@@ -88,6 +84,25 @@ class MainActivity : Activity() {
         content.addView(bottom)
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+    }
+
+    private fun showSettings() {
+        val languages = arrayOf(
+            "Русский", "English", "Nederlands", "Deutsch", "Français", "Español",
+            "Türkçe", "Українська", "Polski", "Português", "中文", "日本語", "العربية", "हिन्दी"
+        )
+        val codes = arrayOf("ru","en","nl","de","fr","es","tr","uk","pl","pt","zh","ja","ar","hi")
+        val current = codes.indexOf(LocaleText.language).coerceAtLeast(0)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(LocaleText.t("НАСТРОЙКИ"))
+            .setSingleChoiceItems(languages, current) { dialog, which ->
+                LocaleText.language = codes[which]
+                getSharedPreferences("wildland_settings", MODE_PRIVATE).edit().putString("language", codes[which]).apply()
+                dialog.dismiss()
+                showMainMenu()
+            }
+            .setNegativeButton(LocaleText.t("ЗАКРЫТЬ"), null)
+            .show()
     }
 
     private fun showServerLobby() {
@@ -202,6 +217,56 @@ class MainActivity : Activity() {
 }
 
 
+private object LocaleText {
+    var language: String = "ru"
+    private val translations = mapOf(
+        "en" to mapOf("ИГРАТЬ" to "PLAY", "ВЫБОР СЕРВЕРА" to "SERVER LIST", "НАСТРОЙКИ" to "SETTINGS", "ЗАКРЫТЬ" to "CLOSE",
+            "GATHER" to "GATHER", "BUILD" to "BUILD", "ATTACK" to "ATTACK", "DOOR" to "DOOR", "EAT" to "EAT", "HUNT" to "HUNT", "INVENTORY" to "INVENTORY",
+            "EDIT UI" to "EDIT UI", "SAVE UI" to "SAVE UI", "RESET" to "RESET", "DRAG BUTTONS TO MOVE" to "DRAG BUTTONS TO MOVE",
+            "ВЫБЕРИ ПОСТРОЙКУ" to "CHOOSE BUILDING", "ФУНДАМЕНТ" to "FOUNDATION", "СТЕНЫ" to "WALLS", "ДВЕРЬ" to "DOOR", "ПОТОЛОК" to "CEILING"),
+        "nl" to mapOf("ИГРАТЬ" to "SPELEN", "ВЫБОР СЕРВЕРА" to "WERELDEN", "НАСТРОЙКИ" to "INSTELLINGEN", "ЗАКРЫТЬ" to "SLUITEN",
+            "GATHER" to "VERZAMEL", "BUILD" to "BOUWEN", "ATTACK" to "AANVALLEN", "DOOR" to "DEUR", "EAT" to "ETEN", "HUNT" to "JAGEN", "INVENTORY" to "INVENTARIS",
+            "EDIT UI" to "KNOPPEN", "SAVE UI" to "OPSLAAN", "RESET" to "RESET", "ВЫБЕРИ ПОСТРОЙКУ" to "KIES BOUWWERK", "ФУНДАМЕНТ" to "FUNDAMENT", "СТЕНЫ" to "MUREN", "ДВЕРЬ" to "DEUR", "ПОТОЛОК" to "DAK"),
+        "de" to mapOf("ИГРАТЬ" to "SPIELEN", "ВЫБОР СЕРВЕРА" to "WELTEN", "НАСТРОЙКИ" to "EINSTELLUNGEN", "ЗАКРЫТЬ" to "SCHLIESSEN",
+            "GATHER" to "SAMMELN", "BUILD" to "BAUEN", "ATTACK" to "ANGRIFF", "DOOR" to "TÜR", "EAT" to "ESSEN", "HUNT" to "JAGEN", "INVENTORY" to "INVENTAR",
+            "EDIT UI" to "UI ÄNDERN", "SAVE UI" to "SPEICHERN", "RESET" to "RESET", "ВЫБЕРИ ПОСТРОЙКУ" to "BAUTEIL WÄHLEN", "ФУНДАМЕНТ" to "FUNDAMENT", "СТЕНЫ" to "WÄNDE", "ДВЕРЬ" to "TÜR", "ПОТОЛОК" to "DECKE"),
+        "fr" to mapOf("ИГРАТЬ" to "JOUER", "ВЫБОР СЕРВЕРА" to "MONDES", "НАСТРОЙКИ" to "PARAMÈTRES", "ЗАКРЫТЬ" to "FERMER",
+            "GATHER" to "RÉCOLTER", "BUILD" to "CONSTRUIRE", "ATTACK" to "ATTAQUER", "DOOR" to "PORTE", "EAT" to "MANGER", "HUNT" to "CHASSER", "INVENTORY" to "INVENTAIRE",
+            "EDIT UI" to "MODIFIER UI", "SAVE UI" to "ENREGISTRER", "RESET" to "RÉINITIALISER", "ВЫБЕРИ ПОСТРОЙКУ" to "CHOISIR", "ФУНДАМЕНТ" to "FONDATION", "СТЕНЫ" to "MURS", "ДВЕРЬ" to "PORTE", "ПОТОЛОК" to "TOIT"),
+        "es" to mapOf("ИГРАТЬ" to "JUGAR", "ВЫБОР СЕРВЕРА" to "MUNDOS", "НАСТРОЙКИ" to "AJUSTES", "ЗАКРЫТЬ" to "CERRAR",
+            "GATHER" to "RECOGER", "BUILD" to "CONSTRUIR", "ATTACK" to "ATACAR", "DOOR" to "PUERTA", "EAT" to "COMER", "HUNT" to "CAZAR", "INVENTORY" to "INVENTARIO",
+            "EDIT UI" to "EDITAR UI", "SAVE UI" to "GUARDAR", "RESET" to "REINICIAR", "ВЫБЕРИ ПОСТРОЙКУ" to "ELEGIR PIEZA", "ФУНДАМЕНТ" to "CIMIENTO", "СТЕНЫ" to "PAREDES", "ДВЕРЬ" to "PUERTA", "ПОТОЛОК" to "TECHO"),
+        "tr" to mapOf("ИГРАТЬ" to "OYNA", "ВЫБОР СЕРВЕРА" to "DÜNYALAR", "НАСТРОЙКИ" to "AYARLAR", "ЗАКРЫТЬ" to "KAPAT",
+            "GATHER" to "TOPLA", "BUILD" to "İNŞA ET", "ATTACK" to "SALDIR", "DOOR" to "KAPI", "EAT" to "YE", "HUNT" to "AVLAN", "INVENTORY" to "ENVANTER",
+            "EDIT UI" to "DÜZENLE", "SAVE UI" to "KAYDET", "RESET" to "SIFIRLA", "ВЫБЕРИ ПОСТРОЙКУ" to "YAPI SEÇ", "ФУНДАМЕНТ" to "TEMEL", "СТЕНЫ" to "DUVARLAR", "ДВЕРЬ" to "KAPI", "ПОТОЛОК" to "TAVAN"),
+        "uk" to mapOf("ИГРАТЬ" to "ГРАТИ", "ВЫБОР СЕРВЕРА" to "ВИБІР СВІТУ", "НАСТРОЙКИ" to "НАЛАШТУВАННЯ", "ЗАКРЫТЬ" to "ЗАКРИТИ",
+            "GATHER" to "ЗБИРАТИ", "BUILD" to "БУДУВАТИ", "ATTACK" to "АТАКА", "DOOR" to "ДВЕРІ", "EAT" to "ЇСТИ", "HUNT" to "ПОЛЮВАТИ", "INVENTORY" to "ІНВЕНТАР",
+            "EDIT UI" to "ЗМІНИТИ UI", "SAVE UI" to "ЗБЕРЕГТИ", "RESET" to "СКИНУТИ", "ВЫБЕРИ ПОСТРОЙКУ" to "ОБЕРИ БУДІВЛЮ", "ФУНДАМЕНТ" to "ФУНДАМЕНТ", "СТЕНЫ" to "СТІНИ", "ДВЕРЬ" to "ДВЕРІ", "ПОТОЛОК" to "ДАХ"),
+        "pl" to mapOf("ИГРАТЬ" to "GRAJ", "ВЫБОР СЕРВЕРА" to "ŚWIATY", "НАСТРОЙКИ" to "USTAWIENIA", "ЗАКРЫТЬ" to "ZAMKNIJ",
+            "GATHER" to "ZBIERZ", "BUILD" to "BUDUJ", "ATTACK" to "ATAKUJ", "DOOR" to "DRZWI", "EAT" to "JEDZ", "HUNT" to "POLOWANIE", "INVENTORY" to "EKWIPUNEK",
+            "EDIT UI" to "EDYTUJ UI", "SAVE UI" to "ZAPISZ", "RESET" to "RESET", "ВЫБЕРИ ПОСТРОЙКУ" to "WYBIERZ BUDOWLĘ", "ФУНДАМЕНТ" to "FUNDAMENT", "СТЕНЫ" to "ŚCIANY", "ДВЕРЬ" to "DRZWI", "ПОТОЛОК" to "SUFIT"),
+        "pt" to mapOf("ИГРАТЬ" to "JOGAR", "ВЫБОР СЕРВЕРА" to "MUNDOS", "НАСТРОЙКИ" to "DEFINIÇÕES", "ЗАКРЫТЬ" to "FECHAR",
+            "GATHER" to "RECOLHER", "BUILD" to "CONSTRUIR", "ATTACK" to "ATACAR", "DOOR" to "PORTA", "EAT" to "COMER", "HUNT" to "CAÇAR", "INVENTORY" to "INVENTÁRIO",
+            "EDIT UI" to "EDITAR UI", "SAVE UI" to "GUARDAR", "RESET" to "REINICIAR", "ВЫБЕРИ ПОСТРОЙКУ" to "ESCOLHER PEÇA", "ФУНДАМЕНТ" to "FUNDAÇÃO", "СТЕНЫ" to "PAREDES", "ДВЕРЬ" to "PORTA", "ПОТОЛОК" to "TETO"),
+        "zh" to mapOf("ИГРАТЬ" to "开始游戏", "ВЫБОР СЕРВЕРА" to "选择世界", "НАСТРОЙКИ" to "设置", "ЗАКРЫТЬ" to "关闭",
+            "GATHER" to "采集", "BUILD" to "建造", "ATTACK" to "攻击", "DOOR" to "门", "EAT" to "进食", "HUNT" to "狩猎", "INVENTORY" to "背包",
+            "EDIT UI" to "编辑界面", "SAVE UI" to "保存", "RESET" to "重置", "ВЫБЕРИ ПОСТРОЙКУ" to "选择建筑", "ФУНДАМЕНТ" to "地基", "СТЕНЫ" to "墙壁", "ДВЕРЬ" to "门", "ПОТОЛОК" to "天花板"),
+        "ja" to mapOf("ИГРАТЬ" to "プレイ", "ВЫБОР СЕРВЕРА" to "ワールド選択", "НАСТРОЙКИ" to "設定", "ЗАКРЫТЬ" to "閉じる",
+            "GATHER" to "採集", "BUILD" to "建築", "ATTACK" to "攻撃", "DOOR" to "ドア", "EAT" to "食べる", "HUNT" to "狩り", "INVENTORY" to "持ち物",
+            "EDIT UI" to "UI編集", "SAVE UI" to "保存", "RESET" to "リセット", "ВЫБЕРИ ПОСТРОЙКУ" to "建築を選択", "ФУНДАМЕНТ" to "基礎", "СТЕНЫ" to "壁", "ДВЕРЬ" to "ドア", "ПОТОЛОК" to "天井"),
+        "ar" to mapOf("ИГРАТЬ" to "العب", "ВЫБОР СЕРВЕРА" to "العوالم", "НАСТРОЙКИ" to "الإعدادات", "ЗАКРЫТЬ" to "إغلاق",
+            "GATHER" to "اجمع", "BUILD" to "ابنِ", "ATTACK" to "هجوم", "DOOR" to "باب", "EAT" to "كل", "HUNT" to "صيد", "INVENTORY" to "المخزون",
+            "EDIT UI" to "تعديل", "SAVE UI" to "حفظ", "RESET" to "إعادة", "ВЫБЕРИ ПОСТРОЙКУ" to "اختر البناء", "ФУНДАМЕНТ" to "أساس", "СТЕНЫ" to "جدران", "ДВЕРЬ" to "باب", "ПОТОЛОК" to "سقف"),
+        "hi" to mapOf("ИГРАТЬ" to "खेलें", "ВЫБОР СЕРВЕРА" to "दुनिया चुनें", "НАСТРОЙКИ" to "सेटिंग्स", "ЗАКРЫТЬ" to "बंद करें",
+            "GATHER" to "इकट्ठा", "BUILD" to "बनाएं", "ATTACK" to "हमला", "DOOR" to "दरवाज़ा", "EAT" to "खाएं", "HUNT" to "शिकार", "INVENTORY" to "इन्वेंटरी",
+            "EDIT UI" to "बदलें", "SAVE UI" to "सहेजें", "RESET" to "रीसेट", "ВЫБЕРИ ПОСТРОЙКУ" to "निर्माण चुनें", "ФУНДАМЕНТ" to "नींव", "СТЕНЫ" to "दीवारें", "ДВЕРЬ" to "दरवाज़ा", "ПОТОЛОК" to "छत")
+    )
+    fun t(value: String): String {
+        val key = when(value) { "▶   ИГРАТЬ" -> "ИГРАТЬ"; else -> value }
+        return translations[language]?.get(key) ?: value
+    }
+}
+
 private class MenuBackdrop(ctx: android.content.Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
@@ -262,6 +327,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var hasSpear = false
     private var weaponEquipped = false
     private var buildStage = 0
+    private var buildMenuOpen = false
     private val tones = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 55)
     private var hasAxe = false
     private var hasPickaxe = false
@@ -305,26 +371,48 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
 
         ensureButtonPositions()
         for (i in buttonNames.indices) {
-            action(c,buttonX[i],buttonY[i],buttonNames[i])
+            action(c,buttonX[i],buttonY[i],LocaleText.t(buttonNames[i]))
             if (uiEditMode) {
                 p.style=Paint.Style.STROKE; p.strokeWidth=3f; p.color=Color.rgb(245,205,90)
                 c.drawRoundRect(buttonX[i],buttonY[i],buttonX[i]+126f,buttonY[i]+49f,12f,12f,p)
                 p.style=Paint.Style.FILL
             }
         }
-        action(c,width-150f,height-405f,if(uiEditMode) "SAVE UI" else "EDIT UI")
+        action(c,width-150f,height-405f,LocaleText.t(if(uiEditMode) "SAVE UI" else "EDIT UI"))
         if(uiEditMode) {
-            action(c,width-290f,height-405f,"RESET")
+            action(c,width-290f,height-405f,LocaleText.t("RESET"))
             p.color=Color.WHITE;p.textAlign=Paint.Align.CENTER;p.textSize=16f
-            c.drawText("DRAG BUTTONS TO MOVE",width/2f,height*.16f,p)
+            c.drawText(LocaleText.t("DRAG BUTTONS TO MOVE"),width/2f,height*.16f,p)
         }
         if (inventoryOpen) drawInventory(c)
+        if (buildMenuOpen) drawBuildMenu(c)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=17f
         if(now-noticeAt<2300L) c.drawText(notice,width/2f,height*.18f,p)
         p.color=Color.argb(150,255,255,255); p.strokeWidth=3f
         c.drawLine(width*.68f,height*.48f,width*.72f,height*.48f,p)
         c.drawLine(width*.70f,height*.46f,width*.70f,height*.50f,p)
         postInvalidateOnAnimation()
+    }
+
+    private fun drawBuildMenu(c:Canvas) {
+        val left=width/2f-170f
+        val top=height*.30f
+        p.color=Color.argb(238,10,17,14); c.drawRoundRect(left,top,left+340f,top+286f,18f,18f,p)
+        p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=20f
+        c.drawText(LocaleText.t("ВЫБЕРИ ПОСТРОЙКУ"),width/2f,top+30f,p)
+        val names=arrayOf("ФУНДАМЕНТ","СТЕНЫ","ДВЕРЬ","ПОТОЛОК")
+        val costs=arrayOf("12 WOOD + 6 STONE","8 WOOD + 3 STONE","6 WOOD + 4 STONE","10 WOOD + 5 STONE")
+        for(i in names.indices) {
+            val y=top+43f+i*58f
+            p.color=if(i==buildStage) Color.rgb(83,116,66) else Color.rgb(39,57,45)
+            c.drawRoundRect(left+12f,y,left+328f,y+50f,9f,9f,p)
+            p.color=Color.WHITE; p.textAlign=Paint.Align.LEFT; p.textSize=16f
+            c.drawText(LocaleText.t(names[i]),left+25f,y+21f,p)
+            p.textSize=11f; p.color=Color.rgb(218,211,183)
+            c.drawText(costs[i],left+25f,y+39f,p)
+        }
+        p.color=Color.rgb(200,210,195); p.textAlign=Paint.Align.CENTER; p.textSize=12f
+        c.drawText(LocaleText.t("ЗАКРЫТЬ"),width/2f,top+278f,p)
     }
 
     private fun action(c:Canvas,x:Float,y:Float,s:String) {
@@ -410,6 +498,20 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                 } else if(x>width-160f && y>height-420f && y<height-350f) {
                     uiEditMode=true
                     say("Drag buttons, then tap SAVE UI")
+                } else if (buildMenuOpen) {
+                    val top=height*.30f
+                    if(x>=width/2f-175f && x<=width/2f+175f && y>=top+40f && y<top+40f+4*58f) {
+                        val selected=((y-(top+40f))/58f).toInt().coerceIn(0,3)
+                        buildStage=selected
+                        buildMenuOpen=false
+                        val costs=when(buildStage){0->12 to 6;1->8 to 3;2->6 to 4;else->10 to 5}
+                        if(wood>=costs.first && stone>=costs.second) {
+                            wood-=costs.first; stone-=costs.second
+                            game.build(buildStage)
+                            say(LocaleText.t(arrayOf("ФУНДАМЕНТ","СТЕНЫ","ДВЕРЬ","ПОТОЛОК")[buildStage])+" построено")
+                            tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)
+                        } else say("Need ${costs.first} wood + ${costs.second} stone")
+                    } else buildMenuOpen=false
                 } else if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+115f && y<height*.24f+295f) {
                     val rel=y-(height*.24f)
                     if(rel<180f) {
@@ -437,7 +539,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                             -1 -> say(when(equippedTool){"axe"->"Axe can only chop trees";"pickaxe"->"Pickaxe mines stone, metal and sulfur";else->"Use the spear on animals"})
                             else -> say("No resource nearby")
                         }
-                        1 -> { val costs=when(buildStage){0->12 to 6;1->8 to 3;2->6 to 4;else->10 to 5}; val cw=costs.first; val cs=costs.second; if(wood>=cw && stone>=cs) {wood-=cw;stone-=cs;game.build(buildStage);say(when(buildStage){0->"3D foundation built";1->"3D walls built";2->"Door built";else->"Ceiling built"});buildStage=(buildStage+1)%4;tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)} else say("Need $cw wood + $cs stone") }
+                        1 -> { buildMenuOpen=true; say(LocaleText.t("ВЫБЕРИ ПОСТРОЙКУ")) }
                         2 -> {if(weaponEquipped && hasSpear) {val animalHp=game.attackAnimal();if(animalHp>=0) {if(animalHp==0) {food+=2;say("Animal defeated: +2 food")} else say("Spear hit • animal HP: $animalHp")} else say("No animal in front");tones.startTone(android.media.ToneGenerator.TONE_PROP_ACK,120)} else say("Craft and equip a spear in inventory")}
                         3 -> {if(game.toggleDoor()) {say("Door opened / closed");tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100)} else say("No nearby door")}
                         4 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
@@ -535,9 +637,26 @@ private class GameRenderer : GLSurfaceView.Renderer {
         if(remaining==0) nodes.remove(target.first)
         remaining
     }
-    private data class Structure(val x:Float,val z:Float,val kind:Int,var open:Boolean=false)
+    private data class Structure(val x:Float,val z:Float,val kind:Int,val rotation:Float,var open:Boolean=false)
     private val structures=ArrayList<Structure>()
-    fun build(stage:Int):Boolean { val x=px-sin(yaw)*2.8f; val z=pz-cos(yaw)*2.8f; synchronized(structures){structures.add(Structure(x,z,stage))}; return true }
+    fun build(stage:Int):Boolean {
+        val step=4f
+        val rawX=px-sin(yaw)*2.8f
+        val rawZ=pz-cos(yaw)*2.8f
+        val x=round(rawX/step)*step
+        val z=round(rawZ/step)*step
+        val rotation=(round(yaw/(Math.PI.toFloat()/2f))*(Math.PI.toFloat()/2f))
+        synchronized(structures) {
+            if(stage==0 && structures.any { it.kind==0 && hypot(it.x-x,it.z-z)<.5f }) return false
+            structures.add(Structure(x,z,stage,rotation))
+        }
+        return true
+    }
+    private fun pieceX(st:Structure,x:Float,z:Float)=st.x+x*cos(st.rotation)+z*sin(st.rotation)
+    private fun pieceZ(st:Structure,x:Float,z:Float)=st.z-x*sin(st.rotation)+z*cos(st.rotation)
+    private fun drawPiece(st:Structure,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float) {
+        draw(cube,pieceX(st,x,z),y,pieceZ(st,x,z),sx,sy,sz,r,g,b,1)
+    }
     fun toggleDoor():Boolean = synchronized(structures) { val d=structures.filter{it.kind==2}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return@synchronized false; if(hypot(d.x-px,d.z-pz)>5f)return@synchronized false; d.open=!d.open; true }
     fun attack():Boolean = synchronized(nodes) { val fx=-sin(yaw); val fz=-cos(yaw); val n=nodes.filter{it.kind==3}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return@synchronized false; val dx=n.x-px;val dz=n.z-pz; if(hypot(dx,dz)>3.4f || (dx*fx+dz*fz)/hypot(dx,dz).coerceAtLeast(.01f)<.2f)return@synchronized false; nodes.remove(n); true }
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
@@ -725,10 +844,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
         }
         val built=synchronized(structures){structures.toList()}
         for(st in built) when(st.kind) {
-            0 -> draw(cube,st.x,-.12f,st.z,4f,.24f,4f,.43f,.31f,.19f,1)
-            1 -> { draw(cube,st.x,1.15f,st.z+2f,4f,2.3f,.22f,.39f,.30f,.19f,1); draw(cube,st.x-2f,1.15f,st.z, .22f,2.3f,4f,.39f,.30f,.19f,1); draw(cube,st.x+2f,1.15f,st.z,.22f,2.3f,4f,.39f,.30f,.19f,1) }
-            2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; draw(cube,st.x+dx,1.05f,st.z-2f+dz,1.15f,2.1f,.16f,.34f,.22f,.12f,1) }
-            3 -> draw(cube,st.x,2.38f,st.z,4.15f,.22f,4.15f,.39f,.30f,.19f,1)
+            0 -> drawPiece(st,0f,-.12f,0f,4f,.24f,4f,.43f,.31f,.19f)
+            1 -> {
+                drawPiece(st,0f,1.15f,2f,4f,2.3f,.22f,.39f,.30f,.19f)
+                drawPiece(st,-2f,1.15f,0f,.22f,2.3f,4f,.39f,.30f,.19f)
+                drawPiece(st,2f,1.15f,0f,.22f,2.3f,4f,.39f,.30f,.19f)
+            }
+            2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; drawPiece(st,dx,1.05f,-2f+dz,1.15f,2.1f,.16f,.34f,.22f,.12f) }
+            3 -> drawPiece(st,0f,2.38f,0f,4.15f,.22f,4.15f,.39f,.30f,.19f)
         }
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
