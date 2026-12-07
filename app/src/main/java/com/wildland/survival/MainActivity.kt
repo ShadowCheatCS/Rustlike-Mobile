@@ -584,6 +584,42 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     }
 }
 
+private object OxideWorld {
+    fun coastRadius(a:Float):Float = 52f + sin(a*3f+.6f)*2.1f + sin(a*7f-1.1f)*.8f
+    fun isLand(x:Float,z:Float):Boolean = hypot(x,z)<coastRadius(atan2(z,x))
+    fun height(x:Float,z:Float):Float {
+        val radius=hypot(x,z);val a=atan2(z,x)
+        val ridge=1.05f*exp(-(((x-8f)*(x-8f))/300f+((z+2f)*(z+2f))/520f)) +
+            .62f*exp(-(((x+26f)*(x+26f))/180f+((z-17f)*(z-17f))/240f))
+        val rolling=.20f*sin(x*.11f)*cos(z*.09f)+.13f*sin((x+z)*.17f)
+        val fade=((coastRadius(a)-radius)/8f).coerceIn(0f,1f)
+        return (ridge+rolling+.08f)*fade
+    }
+    fun islandMesh():FloatArray {
+        val out=ArrayList<Float>(180000);val steps=144;val extent=58f;val step=extent*2f/steps
+        fun add(x:Float,z:Float){out.add(x);out.add(height(x,z));out.add(z)}
+        for(iz in 0 until steps) for(ix in 0 until steps) {
+            val x0=-extent+ix*step;val x1=x0+step;val z0=-extent+iz*step;val z1=z0+step
+            val a=isLand(x0,z0);val b=isLand(x1,z0);val c=isLand(x1,z1);val d=isLand(x0,z1)
+            if(a&&b&&c){add(x0,z0);add(x1,z0);add(x1,z1)}
+            if(a&&c&&d){add(x0,z0);add(x1,z1);add(x0,z1)}
+        }
+        return out.toFloatArray()
+    }
+    fun strip(points:List<Pair<Float,Float>>,width:Float):FloatArray {
+        val out=ArrayList<Float>()
+        fun add(x:Float,z:Float){out.add(x);out.add(height(x,z)+.035f);out.add(z)}
+        for(i in 0 until points.size-1) {
+            val a=points[i];val b=points[i+1];val dx=b.first-a.first;val dz=b.second-a.second
+            val len=hypot(dx,dz).coerceAtLeast(.001f);val ox=-dz/len*width*.5f;val oz=dx/len*width*.5f
+            val ax=a.first+ox;val az=a.second+oz;val bx=a.first-ox;val bz=a.second-oz
+            val cx=b.first-ox;val cz=b.second-oz;val dx2=b.first+ox;val dz2=b.second+oz
+            add(ax,az);add(bx,bz);add(cx,cz);add(ax,az);add(cx,cz);add(dx2,dz2)
+        }
+        return out.toFloatArray()
+    }
+}
+
 private class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var forward=0f
     @Volatile private var side=0f
@@ -594,14 +630,23 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private var last=System.nanoTime()
     private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0,var hp:Int=100)
     private val nodes=ArrayList<Node>()
-    private val tree=meshSphere(12,18); private val animal=meshSphere(16,22); private val trunk=meshCylinder(16); private val cube=meshCube(); private val rock=meshSphere(12,16); private val ground=meshPlane()
+    private val tree=meshSphere(12,18); private val animal=meshSphere(16,22); private val trunk=meshCylinder(16); private val cube=meshCube(); private val rock=meshSphere(12,16); private val ground=OxideWorld.islandMesh(); private val ocean=meshPlane(); private val road=OxideWorld.strip(listOf(-43f to 25f,-29f to 15f,-13f to 7f,0f to 0f,15f to -9f,31f to -20f,44f to -31f),2.4f); private val river=OxideWorld.strip(listOf(-49f to -19f,-34f to -14f,-19f to -10f,-4f to -8f,12f to -3f,28f to 7f,43f to 23f),4.2f)
     init {
         val r=kotlin.random.Random(42)
-        repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
-        repeat(28){ val a=r.nextFloat()*6.28318f; val d=9f+r.nextFloat()*38f; nodes.add(Node(cos(a)*d,sin(a)*d,2)) }
-        repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3,species=r.nextInt(3))) }
-        repeat(13){ val a=r.nextFloat()*6.28318f; val d=14f+r.nextFloat()*37f; nodes.add(Node(cos(a)*d,sin(a)*d,4)) }
-        repeat(11){ val a=r.nextFloat()*6.28318f; val d=16f+r.nextFloat()*39f; nodes.add(Node(cos(a)*d,sin(a)*d,5)) }
+        repeat(90) {
+            var x:Float;var z:Float
+            do { x=r.nextFloat()*90f-45f;z=r.nextFloat()*90f-45f } while(!OxideWorld.isLand(x,z)||hypot(x,z)<7f)
+            nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1))
+        }
+        fun addRadial(kind:Int,min:Float,max:Float,species:Int=0) {
+            var x:Float;var z:Float
+            do { val a=r.nextFloat()*6.28318f;val d=min+r.nextFloat()*(max-min);x=cos(a)*d;z=sin(a)*d } while(!OxideWorld.isLand(x,z))
+            nodes.add(Node(x,z,kind,species=species))
+        }
+        repeat(28){addRadial(2,9f,38f)}
+        repeat(10){addRadial(3,12f,39f,r.nextInt(3))}
+        repeat(13){addRadial(4,14f,42f)}
+        repeat(11){addRadial(5,16f,44f)}
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
@@ -720,7 +765,19 @@ private class GameRenderer : GLSurfaceView.Renderer {
                 float medium = fbm(p * 3.2);
                 float fine = noise3(p * 24.0);
 
-                if (uMaterial == 0) {
+                if (uMaterial == 6) {
+                    float wave=noise2(p.xz*.16+vec2(p.y*.3,p.y*.2));
+                    c=mix(c*vec3(.48,.78,.88),c*vec3(.72,1.08,1.16),wave);
+                    c*=.88+noise2(p.xz*.72)*.16;
+                } else if (uMaterial == 8) {
+                    float ripple=noise2(p.xz*.42+vec2(p.y*.5,-p.y*.25));
+                    c=mix(c*vec3(.55,.82,.92),c*vec3(.82,1.12,1.18),ripple);
+                } else if (uMaterial == 7) {
+                    float dust=noise2(p.xz*2.2);
+                    float pebble=noise2(p.xz*18.0);
+                    c*=.72+dust*.30+pebble*.12;
+                    c*=vec3(1.12,.91,.69);
+                } else if (uMaterial == 0) {
                     vec2 xz = p.xz;
                     float patch = noise2(xz * 0.48);
                     float soil = noise2(xz * 2.8);
@@ -734,6 +791,8 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     c *= 0.82 + grass * 0.22 + blades * 0.12;
                     float fleck = step(0.84, noise2(xz * 85.0));
                     c = mix(c, c * vec3(0.62,0.72,0.48), fleck * 0.22);
+                    float coastBand=smoothstep(43.0,52.0,length(xz));
+                    c=mix(c,vec3(.57,.49,.34),coastBand*.82);
                 } else if (uMaterial == 1) {
                     float rings = sin(p.y * 42.0 + noise2(p.xz*7.0)*3.0);
                     float grain = noise2(vec2(p.x*19.0 + noise2(p.zy*4.0), p.y*3.5));
@@ -792,7 +851,18 @@ private class GameRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(vp,0,proj,0,view,0)
         GLES20.glUseProgram(program)
         GLES20.glUniform3f(cameraUniform,px,eyeY,pz)
-        draw(ground,0f,-.08f,0f,120f,1f,120f,.25f,.42f,.20f,0)
+        draw(ocean,0f,-.48f,0f,150f,1f,150f,.10f,.31f,.40f,6)
+        draw(ground,0f,0f,0f,1f,1f,1f,.30f,.42f,.24f,0)
+        draw(river,0f,0f,0f,1f,1f,1f,.08f,.30f,.39f,8)
+        draw(road,0f,0f,0f,1f,1f,1f,.34f,.25f,.15f,7)
+        // Rust-like landmarks: industrial yard, radio mast and coastal depot.
+        draw(cube,24f,1.35f,-23f,8f,2.7f,6f,.34f,.37f,.34f,1)
+        draw(cube,24f,2.82f,-23f,8.2f,.22f,6.2f,.22f,.25f,.24f,1)
+        draw(cube,19f,.85f,-18f,2.2f,1.7f,1.8f,.42f,.34f,.22f,1)
+        draw(trunk,-29f,3.2f,20f,.22f,6.4f,.22f,.42f,.43f,.40f,1)
+        draw(trunk,-29f,6.4f,20f,2.2f,.16f,.16f,.48f,.49f,.45f,1)
+        draw(cube,-36f,.85f,-29f,7f,1.7f,4.5f,.39f,.35f,.27f,1)
+        draw(cube,-36f,1.8f,-29f,7.3f,.2f,4.8f,.25f,.28f,.27f,1)
         val visibleNodes = synchronized(nodes) { nodes.toList() }
         // Soft contact shadows: layered radial falloff keeps every object grounded.
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -930,7 +1000,8 @@ private class GameRenderer : GLSurfaceView.Renderer {
     }
 
     private fun draw(mesh:FloatArray,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float,mat:Int=0){
-        Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
+        val groundedY=if(mesh===tree || mesh===trunk || mesh===rock || mesh===animal) y+OxideWorld.height(x,z) else y
+        Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,groundedY,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
         var buf=meshBuffers[mesh];if(buf==null){buf=ByteBuffer.allocateDirect(mesh.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(mesh).position(0);meshBuffers[mesh]=buf}
         GLES20.glUniformMatrix4fv(mvpUniform,1,false,mvp,0)
         GLES20.glUniform4f(color,r,g,b,if(mat==4) 1f else 1f);GLES20.glUniform1i(material,mat);GLES20.glUniformMatrix4fv(modelUniform,1,false,model,0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
