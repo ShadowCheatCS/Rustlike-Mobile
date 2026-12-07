@@ -138,9 +138,9 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                         val len=hypot(dx,dy)
                         val scale=if(len>58f) 58f/len else 1f
                         knobX=originX+dx*scale;knobY=originY+dy*scale
-                        game.setMove((dx/58f).coerceIn(-1f,1f), (dy/58f).coerceIn(-1f,1f))
+                        game.setMove((dx/58f).coerceIn(-1f,1f), (-dy/58f).coerceIn(-1f,1f))
                     } else if(pid==rightId) {
-                        game.look((xx-lookX)*.0032f,(yy-lookY)*.0025f)
+                        game.look((xx-lookX)*.0042f,(yy-lookY)*.0038f)
                         lookX=xx;lookY=yy
                     }
                 }
@@ -159,7 +159,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var side=0f
     private var px=0f; private var pz=0f; private var yaw=0f; private var pitch=0f
     private val view=FloatArray(16); private val proj=FloatArray(16); private val vp=FloatArray(16); private val model=FloatArray(16); private val mvp=FloatArray(16)
-    private var program=0; private var pos=0; private var color=0
+    private var program=0; private var pos=0; private var color=0; private var material=0; private var modelUniform=0
     private var last=System.nanoTime()
     private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f)
     private val nodes=ArrayList<Node>()
@@ -171,7 +171,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
         repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3)) }
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
-    fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch+dy).coerceIn(-.65f,.65f)}
+    fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
     fun gather():Int {
         val fz=cos(yaw);val fx=-sin(yaw)
         val target=nodes.filter{hypot(it.x-px,it.z-pz)<3.8f}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return 0
@@ -188,12 +188,12 @@ private class GameRenderer : GLSurfaceView.Renderer {
     fun build():Boolean= true
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
         GLES20.glClearColor(.48f,.68f,.78f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        val vs="attribute vec3 aPos; uniform mat4 uMVP; void main(){gl_Position=uMVP*vec4(aPos,1.0);}"
-        val fs="precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
+        val vs="attribute vec3 aPos; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vWorld; void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;gl_Position=uMVP*vec4(aPos,1.0);}"
+        val fs="precision mediump float; uniform vec4 uColor; uniform int uMaterial; varying vec3 vWorld; float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);} void main(){vec3 p=vWorld; float n=hash(floor(p*5.0)); float fine=hash(floor(p*19.0)); vec3 c=uColor.rgb; if(uMaterial==0){float patch=hash(floor(p.xz*1.7)); c*=0.72+patch*0.42+fine*0.12;} else if(uMaterial==1){float grain=sin(p.y*38.0+sin(p.x*7.0)*2.0)*0.07; c*=0.82+grain+n*0.18;} else if(uMaterial==2){float fleck=hash(floor(p*11.0)); c*=0.68+fleck*0.55;} else if(uMaterial==3){float strata=sin((p.x+p.y+p.z)*23.0)*0.08; c*=0.72+n*0.32+strata;} else if(uMaterial==4){c*=0.85+fine*0.25;} else if(uMaterial==5){float fur=hash(floor(p*34.0)); c*=0.78+fur*0.3;} gl_FragColor=vec4(c,1.0);}"
         program=GLES20.glCreateProgram()
         val v=shader(GLES20.GL_VERTEX_SHADER,vs);val f=shader(GLES20.GL_FRAGMENT_SHADER,fs)
         GLES20.glAttachShader(program,v);GLES20.glAttachShader(program,f);GLES20.glLinkProgram(program)
-        pos=GLES20.glGetAttribLocation(program,"aPos");color=GLES20.glGetUniformLocation(program,"uColor")
+        pos=GLES20.glGetAttribLocation(program,"aPos");color=GLES20.glGetUniformLocation(program,"uColor");material=GLES20.glGetUniformLocation(program,"uMaterial");modelUniform=GLES20.glGetUniformLocation(program,"uModel")
     }
     private fun shader(type:Int,src:String):Int{val s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);return s}
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){GLES20.glViewport(0,0,w,h);Matrix.perspectiveM(proj,0,70f,w.toFloat()/h.coerceAtLeast(1),.1f,140f)}
@@ -208,14 +208,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
         Matrix.setLookAtM(view,0,eyeX,eyeY,eyeZ,eyeX+dirX,eyeY+dirY,eyeZ+dirZ,0f,1f,0f)
         Matrix.multiplyMM(vp,0,proj,0,view,0)
         GLES20.glUseProgram(program)
-        draw(ground,0f,-.08f,0f,120f,1f,120f,.22f,.39f,.19f)
+        draw(ground,0f,-.08f,0f,120f,1f,120f,.25f,.42f,.20f,0)
         for(n in nodes){
             if(hypot(n.x-px,n.z-pz)>65f)continue
             when(n.kind) {
-                0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f);draw(tree,n.x,2.4f,n.z,1.5f,2.5f,1.5f,.12f,.39f,.16f)}
-                1 -> draw(rock,n.x,.48f,n.z,1.2f,.85f,1.0f,.42f,.44f,.42f)
+                0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f,1);draw(tree,n.x,2.4f,n.z,1.5f,2.5f,1.5f,.12f,.39f,.16f,2)}
+                1 -> draw(rock,n.x,.48f,n.z,1.2f,.85f,1.0f,.42f,.44f,.42f,3)
                 2 -> {
-                    draw(tree,n.x,.42f,n.z,.9f,.65f,.9f,.13f,.34f,.12f)
+                    draw(tree,n.x,.42f,n.z,.9f,.65f,.9f,.13f,.34f,.12f,2)
                     draw(cube,n.x-.22f,.48f,n.z-.18f,.13f,.13f,.13f,.9f,.04f,.07f)
                     draw(cube,n.x+.18f,.52f,n.z+.12f,.13f,.13f,.13f,.95f,.08f,.1f)
                     draw(cube,n.x-.05f,.57f,n.z+.28f,.12f,.12f,.12f,.95f,.1f,.12f)
@@ -238,11 +238,11 @@ private class GameRenderer : GLSurfaceView.Renderer {
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
     }
-    private fun draw(mesh:FloatArray,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float){
+    private fun draw(mesh:FloatArray,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float,mat:Int=0){
         Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
         val buf=ByteBuffer.allocateDirect(mesh.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(mesh).position(0)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uMVP"),1,false,mvp,0)
-        GLES20.glUniform4f(color,r,g,b,1f);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
+        GLES20.glUniform4f(color,r,g,b,1f);GLES20.glUniform1i(material,mat);GLES20.glUniformMatrix4fv(modelUniform,1,false,model,0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
     }
     companion object {
         private fun meshPlane():FloatArray {val s=1f;return floatArrayOf(-s,0f,-s,s,0f,-s,s,0f,s,-s,0f,-s,s,0f,s,-s,0f,s)}
