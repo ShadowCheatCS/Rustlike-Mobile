@@ -472,14 +472,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private var program=0; private var pos=0; private var color=0; private var material=0; private var modelUniform=0; private var cameraUniform=0
     private val meshBuffers = java.util.IdentityHashMap<FloatArray, FloatBuffer>()
     private var last=System.nanoTime()
-    private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f)
+    private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0)
     private val nodes=ArrayList<Node>()
-    private val tree=meshSphere(9,12); private val trunk=meshCylinder(10); private val cube=meshCube(); private val rock=meshSphere(7,10); private val ground=meshPlane()
+    private val tree=meshSphere(9,12); private val animal=meshSphere(12,16); private val trunk=meshCylinder(10); private val cube=meshCube(); private val rock=meshSphere(7,10); private val ground=meshPlane()
     init {
         val r=kotlin.random.Random(42)
         repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
         repeat(28){ val a=r.nextFloat()*6.28318f; val d=9f+r.nextFloat()*38f; nodes.add(Node(cos(a)*d,sin(a)*d,2)) }
-        repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3)) }
+        repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3,species=r.nextInt(3))) }
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
@@ -648,22 +648,69 @@ private class GameRenderer : GLSurfaceView.Renderer {
                 }
                 3 -> {
                     n.phase += dt
-                    n.x += sin(n.phase*.7f)*dt*.35f
-                    n.z += cos(n.phase*.53f)*dt*.3f
-                    val bob=sin(n.phase*3f)*.035f
-                    draw(cube,n.x,.9f+bob,n.z,.95f,.58f,.42f,.48f,.29f,.15f)
-                    draw(cube,n.x,1.28f+bob,n.z-.27f,.28f,.58f,.27f,.52f,.32f,.17f)
-                    draw(cube,n.x,1.57f+bob,n.z-.36f,.34f,.3f,.32f,.55f,.35f,.19f)
-                    draw(cube,n.x-.13f,1.82f+bob,n.z-.4f,.09f,.28f,.09f,.3f,.2f,.1f)
-                    draw(cube,n.x+.13f,1.82f+bob,n.z-.4f,.09f,.28f,.09f,.3f,.2f,.1f)
-                    for(dx in listOf(-.3f,.3f)) for(dz in listOf(-.12f,.12f))
-                        draw(cube,n.x+dx,.38f,n.z+dz,.12f,.65f,.12f,.25f,.16f,.09f)
+                    n.x += sin(n.phase*.42f)*dt*.16f
+                    n.z += cos(n.phase*.31f)*dt*.14f
+                    val bob=sin(n.phase*2.6f)*.025f
+                    drawAnimal(n,bob)
                 }
             }
         }
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
     }
+    private fun drawAnimal(n:Node,bob:Float) {
+        val x=n.x; val z=n.z
+        val deer=n.species==0
+        val boar=n.species==1
+        val bodyR=if(deer) .48f else if(boar) .34f else .34f
+        val bodyG=if(deer) .29f else if(boar) .22f else .34f
+        val bodyB=if(deer) .15f else if(boar) .12f else .31f
+        val bodyY=if(boar) .78f else .88f
+        val bodyH=if(boar) .43f else .39f
+        // Smooth torso, chest and shoulder masses
+        draw(animal,x,bodyY+bob,z,.94f,bodyH,if(boar) .55f else .43f,bodyR,bodyG,bodyB)
+        draw(animal,x,bodyY-.06f+bob,z-.27f,.48f,.43f,.43f,bodyR*1.08f,bodyG*1.04f,bodyB*1.02f)
+        // Raised neck and head, facing forward (-Z)
+        val headX=x; val headY=(if(boar) 1.08f else 1.32f)+bob; val headZ=z-.48f
+        draw(animal,x,1.08f+bob,z-.34f,.34f,.48f,.34f,bodyR*1.06f,bodyG*1.04f,bodyB*1.02f)
+        draw(animal,headX,headY,headZ,if(boar) .34f else .27f,if(boar) .29f else .31f,.30f,bodyR*1.08f,bodyG*1.04f,bodyB*1.02f)
+        // Muzzle / nose
+        draw(animal,x,headY-.09f,headZ-.18f,if(boar) .25f else .17f,.15f,.19f,if(boar) .25f else .29f,if(boar) .16f else .19f,if(boar) .11f else .13f)
+        draw(animal,x,headY-.075f,headZ-.275f,.10f,.075f,.045f,.09f,.07f,.055f)
+        // Ears and visible eyes
+        val earY=headY+.20f
+        draw(animal,x-.17f,earY,headZ+.015f,.10f,.23f,.09f,bodyR*.82f,bodyG*.78f,bodyB*.75f)
+        draw(animal,x+.17f,earY,headZ+.015f,.10f,.23f,.09f,bodyR*.82f,bodyG*.78f,bodyB*.75f)
+        for(side in listOf(-1f,1f)) {
+            draw(animal,x+side*.115f,headY+.025f,headZ-.135f,.045f,.052f,.035f,.035f,.025f,.018f)
+            if(boar) draw(animal,x+side*.16f,headY-.12f,headZ-.12f,.055f,.11f,.07f,.88f,.78f,.55f)
+        }
+        // Four tapered-looking legs built from smooth ellipsoids; opposite legs alternate while walking
+        for((index,dx) in listOf(-.29f,.29f).withIndex()) for((j,dz) in listOf(-.23f,.23f).withIndex()) {
+            val swing=sin(n.phase*5f+(index+j)*Math.PI.toFloat())*.075f
+            val legX=x+dx
+            val legZ=z+dz+swing
+            val legTop=bodyY-.17f+bob
+            val legBottom=if(boar) .20f else .18f
+            draw(animal,legX,(legTop+legBottom)*.5f,legZ,.115f,legTop-legBottom,.12f,
+                bodyR*.78f,bodyG*.76f,bodyB*.72f)
+            draw(animal,legX,legBottom,legZ-.025f,.14f,.10f,.17f,.12f,.095f,.07f)
+        }
+        // Species silhouettes: deer antlers, boar tusks, or a bushy wolf tail
+        if(deer) {
+            for(side in listOf(-1f,1f)) {
+                draw(animal,x+side*.105f,headY+.34f,headZ+.02f,.055f,.27f,.055f,.34f,.23f,.12f)
+                draw(animal,x+side*.18f,headY+.43f,headZ+.02f,.045f,.16f,.045f,.36f,.25f,.13f)
+                draw(animal,x+side*.23f,headY+.49f,headZ+.02f,.04f,.10f,.04f,.38f,.27f,.14f)
+            }
+        } else if(boar) {
+            draw(animal,x,bodyY+.08f+bob,z+.34f,.25f,.22f,.30f,bodyR*.86f,bodyG*.82f,bodyB*.8f)
+        } else {
+            draw(animal,x,bodyY+.12f+bob,z+.43f,.20f,.19f,.43f,.28f,.29f,.27f)
+            draw(animal,x,bodyY+.24f+bob,z+.72f,.13f,.13f,.23f,.30f,.31f,.29f)
+        }
+    }
+
     private fun draw(mesh:FloatArray,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float,mat:Int=0){
         Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
         var buf=meshBuffers[mesh];if(buf==null){buf=ByteBuffer.allocateDirect(mesh.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(mesh).position(0);meshBuffers[mesh]=buf}
