@@ -474,7 +474,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private var last=System.nanoTime()
     private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f)
     private val nodes=ArrayList<Node>()
-    private val tree=meshPyramid(); private val cube=meshCube(); private val rock=meshRock(); private val ground=meshPlane()
+    private val tree=meshSphere(9,12); private val trunk=meshCylinder(10); private val cube=meshCube(); private val rock=meshSphere(7,10); private val ground=meshPlane()
     init {
         val r=kotlin.random.Random(42)
         repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
@@ -632,8 +632,14 @@ private class GameRenderer : GLSurfaceView.Renderer {
         for(n in visibleNodes){
             if(hypot(n.x-px,n.z-pz)>65f)continue
             when(n.kind) {
-                0 -> {draw(cube,n.x,.85f,n.z,.34f,1.7f,.34f,.34f,.20f,.10f,1);draw(tree,n.x,1.75f,n.z,1.65f,2.05f,1.65f,.10f,.31f,.12f,2);draw(tree,n.x,2.55f,n.z,1.30f,1.85f,1.30f,.13f,.39f,.15f,2);draw(tree,n.x,3.20f,n.z,.88f,1.35f,.88f,.18f,.45f,.18f,2)}
-                1 -> draw(rock,n.x,.52f,n.z,1.4f,.98f,1.18f,.42f,.44f,.42f,3)
+                0 -> {
+                    draw(trunk,n.x,.98f,n.z,.34f,1.95f,.34f,.32f,.18f,.09f,1)
+                    draw(tree,n.x,2.05f,n.z,1.65f,2.05f,1.55f,.075f,.25f,.085f,2)
+                    draw(tree,n.x-.48f,1.92f,n.z+.16f,1.05f,1.42f,1.02f,.09f,.31f,.10f,2)
+                    draw(tree,n.x+.48f,2.05f,n.z-.12f,1.08f,1.52f,1.06f,.10f,.34f,.11f,2)
+                    draw(tree,n.x,2.78f,n.z,.92f,1.35f,.92f,.16f,.40f,.13f,2)
+                }
+                1 -> draw(rock,n.x,.52f,n.z,1.48f,1.02f,1.32f,.39f,.41f,.38f,3)
                 2 -> {
                     draw(tree,n.x,.48f,n.z,1.12f,.78f,1.12f,.13f,.34f,.12f,2)
                     draw(cube,n.x-.22f,.48f,n.z-.18f,.13f,.13f,.13f,.9f,.04f,.07f)
@@ -679,6 +685,32 @@ private class GameRenderer : GLSurfaceView.Renderer {
             val v=ArrayList<Float>();val base=arrayOf(floatArrayOf(-.5f,0f,-.5f),floatArrayOf(.5f,0f,-.5f),floatArrayOf(.5f,0f,.5f),floatArrayOf(-.5f,0f,.5f));val top=floatArrayOf(0f,1f,0f)
             for(i in 0..3){val q=base[i];val n=base[(i+1)%4];for(p in arrayOf(q,n,top))for(t in p)v.add(t)}
             return v.toFloatArray()
+        }
+        private fun meshSphere(rings:Int,slices:Int):FloatArray {
+            val out=ArrayList<Float>()
+            for(y in 0 until rings) {
+                val v0=-Math.PI/2.0+Math.PI*y/rings
+                val v1=-Math.PI/2.0+Math.PI*(y+1)/rings
+                for(x in 0 until slices) {
+                    val u0=2.0*Math.PI*x/slices; val u1=2.0*Math.PI*(x+1)/slices
+                    fun point(v:Double,u:Double)=floatArrayOf((cos(v)*cos(u)).toFloat(),sin(v).toFloat(),(cos(v)*sin(u)).toFloat())
+                    val a=point(v0,u0); val b=point(v0,u1); val c=point(v1,u1); val d=point(v1,u0)
+                    for(p in arrayOf(a,b,c,a,c,d)) for(t in p) out.add(t)
+                }
+            }
+            return out.toFloatArray()
+        }
+        private fun meshCylinder(slices:Int):FloatArray {
+            val out=ArrayList<Float>()
+            for(i in 0 until slices) {
+                val a=2.0*Math.PI*i/slices; val b=2.0*Math.PI*(i+1)/slices
+                val p0=floatArrayOf((cos(a)*.5).toFloat(),-.5f,(sin(a)*.5).toFloat())
+                val p1=floatArrayOf((cos(b)*.5).toFloat(),-.5f,(sin(b)*.5).toFloat())
+                val p2=floatArrayOf((cos(b)*.5).toFloat(),.5f,(sin(b)*.5).toFloat())
+                val p3=floatArrayOf((cos(a)*.5).toFloat(),.5f,(sin(a)*.5).toFloat())
+                for(p in arrayOf(p0,p1,p2,p0,p2,p3)) for(t in p) out.add(t)
+            }
+            return out.toFloatArray()
         }
         private fun meshRock():FloatArray {
             val v=ArrayList<Float>();val top=floatArrayOf(0f,.5f,0f)
