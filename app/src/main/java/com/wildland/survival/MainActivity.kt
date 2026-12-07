@@ -23,6 +23,106 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        showServerLobby()
+    }
+
+    private fun showServerLobby() {
+        val bg = android.graphics.drawable.GradientDrawable().apply {
+            colors = intArrayOf(Color.rgb(24, 43, 34), Color.rgb(9, 17, 15))
+            orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+        }
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(28, 18, 28, 18)
+            background = bg
+        }
+        val title = android.widget.TextView(this).apply {
+            text = "WILDLAND  SURVIVAL"
+            setTextColor(Color.WHITE); textSize = 27f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        root.addView(title)
+        val subtitle = android.widget.TextView(this).apply {
+            text = "ВЫБОР СЕРВЕРА  •  ТЕСТОВЫЙ РЕЖИМ"
+            setTextColor(Color.rgb(190, 207, 190)); textSize = 12f
+            setPadding(2, 3, 0, 12)
+        }
+        root.addView(subtitle)
+        val info = android.widget.TextView(this).apply {
+            text = "Серверы доступны в меню. Онлайн-игроков пока нет — каждый мир запускается локально на этом устройстве."
+            setTextColor(Color.rgb(224, 214, 178)); textSize = 13f
+            setPadding(12, 9, 12, 9)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(95, 205, 176, 100)); cornerRadius = 12f
+            }
+        }
+        root.addView(info)
+        val scroll = android.widget.ScrollView(this)
+        val list = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(0, 10, 0, 0)
+        }
+        val servers = listOf(
+            Triple("EU • OFFICIAL 01", "PvE  |  Лесная долина  |  Нормальная сложность", "РЕКОМЕНДУЕМ"),
+            Triple("EU • PVP 01", "PvP  |  Заброшенный берег  |  Высокая сложность", "БОЕВОЙ РЕЖИМ"),
+            Triple("EU • BEGINNER", "PvE  |  Тихая поляна  |  Для новичков", "НОВИЧКАМ")
+        )
+        servers.forEachIndexed { index, server ->
+            val card = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(15, 11, 15, 11)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(220, 25, 39, 32))
+                    setStroke(1, Color.rgb(82, 112, 82)); cornerRadius = 15f
+                }
+            }
+            val name = android.widget.TextView(this).apply {
+                text = server.first
+                setTextColor(Color.WHITE); textSize = 18f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            card.addView(name)
+            val details = android.widget.TextView(this).apply {
+                text = server.second
+                setTextColor(Color.rgb(195, 205, 190)); textSize = 12f
+                setPadding(0, 4, 0, 5)
+            }
+            card.addView(details)
+            val status = android.widget.TextView(this).apply {
+                text = "● ДОСТУПЕН ДЛЯ ЛОКАЛЬНОЙ ИГРЫ     •     ОНЛАЙН: НЕТ"
+                setTextColor(Color.rgb(224, 190, 112)); textSize = 10f
+            }
+            card.addView(status)
+            val join = android.widget.Button(this).apply {
+                text = if(index == 0) "ВОЙТИ НА СЕРВЕР  •  ${server.third}" else "ВЫБРАТЬ И ВОЙТИ"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(75, 111, 72)); cornerRadius = 12f
+                }
+                setOnClickListener { startSelectedWorld(server.first) }
+            }
+            card.addView(join)
+            val params = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 10 }
+            list.addView(card, params)
+        }
+        scroll.addView(list)
+        root.addView(scroll, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val footer = android.widget.TextView(this).apply {
+            text = "WILDLAND SURVIVAL  •  BUILD 0.2  •  SOLO"
+            setTextColor(Color.rgb(125, 145, 128)); textSize = 10f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 6, 0, 0)
+        }
+        root.addView(footer)
+        setContentView(root)
+    }
+
+    private fun startSelectedWorld(serverName: String) {
         val root = FrameLayout(this)
         val gl = GLSurfaceView(this)
         gl.setEGLContextClientVersion(2)
