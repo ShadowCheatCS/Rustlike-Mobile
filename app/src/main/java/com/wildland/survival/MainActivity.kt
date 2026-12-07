@@ -118,7 +118,7 @@ private class SurvivalView(context: android.content.Context) : View(context) {
         p.color = Color.rgb(218, 183, 142)
         c.drawCircle(w / 2f, h / 2f - 10, 9f, p)
 
-        drawHud(c, w, h)
+        drawHud(c, w, h, night)
         if (now < messageUntil) {
             p.color = Color.WHITE; p.textSize = 20f; p.textAlign = Paint.Align.CENTER
             c.drawText(message, w / 2f, h * .19f, p)
@@ -126,7 +126,7 @@ private class SurvivalView(context: android.content.Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
-    private fun drawHud(c: Canvas, w: Float, h: Float) {
+    private fun drawHud(c: Canvas, w: Float, h: Float, night: Boolean) {
         p.color = Color.argb(190, 15, 20, 18)
         c.drawRoundRect(RectF(18f, 16f, 270f, 100f), 14f, 14f, p)
         p.color = Color.WHITE; p.textAlign = Paint.Align.LEFT; p.textSize = 19f
