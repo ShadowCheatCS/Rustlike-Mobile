@@ -437,7 +437,7 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                             -1 -> say(when(equippedTool){"axe"->"Axe can only chop trees";"pickaxe"->"Pickaxe mines stone, metal and sulfur";else->"Use the spear on animals"})
                             else -> say("No resource nearby")
                         }
-                        1 -> { val cw=if(buildStage==0) 12 else 8; val cs=if(buildStage==0) 6 else 3; if(wood>=cw && stone>=cs) {wood-=cw;stone-=cs;game.build(buildStage);say(when(buildStage){0->"3D foundation built";1->"3D wall built";else->"Door built"});buildStage=(buildStage+1)%3;tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)} else say("Need $cw wood + $cs stone") }
+                        1 -> { val costs=when(buildStage){0->12 to 6;1->8 to 3;2->6 to 4;else->10 to 5}; val cw=costs.first; val cs=costs.second; if(wood>=cw && stone>=cs) {wood-=cw;stone-=cs;game.build(buildStage);say(when(buildStage){0->"3D foundation built";1->"3D walls built";2->"Door built";else->"Ceiling built"});buildStage=(buildStage+1)%4;tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)} else say("Need $cw wood + $cs stone") }
                         2 -> {if(weaponEquipped && hasSpear) {val animalHp=game.attackAnimal();if(animalHp>=0) {if(animalHp==0) {food+=2;say("Animal defeated: +2 food")} else say("Spear hit • animal HP: $animalHp")} else say("No animal in front");tones.startTone(android.media.ToneGenerator.TONE_PROP_ACK,120)} else say("Craft and equip a spear in inventory")}
                         3 -> {if(game.toggleDoor()) {say("Door opened / closed");tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100)} else say("No nearby door")}
                         4 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
@@ -726,8 +726,9 @@ private class GameRenderer : GLSurfaceView.Renderer {
         val built=synchronized(structures){structures.toList()}
         for(st in built) when(st.kind) {
             0 -> draw(cube,st.x,-.12f,st.z,4f,.24f,4f,.43f,.31f,.19f,1)
-            1 -> { draw(cube,st.x,1.15f,st.z,4f,2.3f,.22f,.39f,.30f,.19f,1); draw(cube,st.x,1.15f,st.z+2f,4f,2.3f,.22f,.39f,.30f,.19f,1) }
-            2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; draw(cube,st.x+dx,1.05f,st.z+dz,1.15f,2.1f,.16f,.34f,.22f,.12f,1) }
+            1 -> { draw(cube,st.x,1.15f,st.z+2f,4f,2.3f,.22f,.39f,.30f,.19f,1); draw(cube,st.x-2f,1.15f,st.z, .22f,2.3f,4f,.39f,.30f,.19f,1); draw(cube,st.x+2f,1.15f,st.z,.22f,2.3f,4f,.39f,.30f,.19f,1) }
+            2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; draw(cube,st.x+dx,1.05f,st.z-2f+dz,1.15f,2.1f,.16f,.34f,.22f,.12f,1) }
+            3 -> draw(cube,st.x,2.38f,st.z,4.15f,.22f,4.15f,.39f,.30f,.19f,1)
         }
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
