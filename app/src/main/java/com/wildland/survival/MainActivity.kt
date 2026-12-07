@@ -20,13 +20,13 @@ class MainActivity : Activity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
-        setContentView(SurvivalView())
+        setContentView(SurvivalView(this))
     }
 }
 
 private data class ResourceNode(val x: Float, val y: Float, val kind: Int, var amount: Int = 4)
 
-private class SurvivalView : View(this@MainActivity) {
+private class SurvivalView(context: android.content.Context) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val nodes = mutableListOf<ResourceNode>()
     private var px = 1200f
