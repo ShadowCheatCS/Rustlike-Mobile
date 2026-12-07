@@ -257,6 +257,12 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var wood = 0
     private var stone = 0
     private var food = 0
+    private var metal = 0
+    private var sulfur = 0
+    private var hasSpear = false
+    private var weaponEquipped = false
+    private var buildStage = 0
+    private val tones = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 55)
     private var hasAxe = false
     private var hasPickaxe = false
     private var equippedTool = "hands"
@@ -266,9 +272,9 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var dragPointerId = -1
     private var dragOffsetX = 0f
     private var dragOffsetY = 0f
-    private val buttonX = FloatArray(5) { Float.NaN }
-    private val buttonY = FloatArray(5) { Float.NaN }
-    private val buttonNames = arrayOf("GATHER", "BUILD", "EAT", "HUNT", "INVENTORY")
+    private val buttonX = FloatArray(7) { Float.NaN }
+    private val buttonY = FloatArray(7) { Float.NaN }
+    private val buttonNames = arrayOf("GATHER", "BUILD", "ATTACK", "DOOR", "EAT", "HUNT", "INVENTORY")
     private val uiPrefs = ctx.getSharedPreferences("wildland_ui", android.content.Context.MODE_PRIVATE)
     private var hp = 100
     private var hunger = 100f
@@ -287,9 +293,9 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         p.color = Color.argb(175, 10, 17, 15)
         c.drawRoundRect(18f,18f,360f,112f,16f,16f,p)
         p.color = Color.WHITE; p.textSize=19f; p.textAlign=Paint.Align.LEFT
-        c.drawText("♥ " + hp + "   WOOD " + wood + "   STONE " + stone,32f,48f,p)
+        c.drawText("♥ " + hp + "   WOOD " + wood + "   STONE " + stone + "   METAL " + metal,32f,48f,p)
         p.textSize=14f; p.color=Color.rgb(240,210,120)
-        c.drawText("FOOD " + food + "   HUNGER " + hunger.toInt() + "   WATER " + thirst.toInt(),32f,76f,p)
+        c.drawText("SULFUR " + sulfur + "   FOOD " + food + "   HUNGER " + hunger.toInt() + "   WATER " + thirst.toInt(),32f,76f,p)
 
         val cx = if (leftId == -1) 92f else originX
         val cy = if (leftId == -1) height-105f else originY
@@ -480,18 +486,22 @@ private class GameRenderer : GLSurfaceView.Renderer {
         repeat(90){ val x=r.nextFloat()*90f-45f; val z=r.nextFloat()*90f-45f; if(hypot(x,z)>7f)nodes.add(Node(x,z,if(r.nextInt(100)<65)0 else 1)) }
         repeat(28){ val a=r.nextFloat()*6.28318f; val d=9f+r.nextFloat()*38f; nodes.add(Node(cos(a)*d,sin(a)*d,2)) }
         repeat(10){ val a=r.nextFloat()*6.28318f; val d=12f+r.nextFloat()*35f; nodes.add(Node(cos(a)*d,sin(a)*d,3,species=r.nextInt(3))) }
+        repeat(13){ val a=r.nextFloat()*6.28318f; val d=14f+r.nextFloat()*37f; nodes.add(Node(cos(a)*d,sin(a)*d,4)) }
+        repeat(11){ val a=r.nextFloat()*6.28318f; val d=16f+r.nextFloat()*39f; nodes.add(Node(cos(a)*d,sin(a)*d,5)) }
     }
     fun setMove(x:Float,y:Float){side=x;forward=y}
     fun look(dx:Float,dy:Float){yaw-=dx;pitch=(pitch-dy).coerceIn(-.72f,.72f)}
     fun gather(tool:String="hands"):Int = synchronized(nodes) {
         val target=nodes.asSequence()
-            .filter { it.kind in 0..2 && hypot(it.x-px,it.z-pz)<3.8f }
+            .filter { (it.kind in 0..2 || it.kind in 4..5) && hypot(it.x-px,it.z-pz)<3.8f }
             .minByOrNull { hypot(it.x-px,it.z-pz) } ?: return@synchronized 0
         nodes.remove(target)
         when(target.kind) {
             0 -> 1 // дерево: дерево
             1 -> 2 // камень: камень
             2 -> 3 // куст: ягоды
+            4 -> 4
+            5 -> 5
             else -> 0
         }
     }
@@ -504,7 +514,11 @@ private class GameRenderer : GLSurfaceView.Renderer {
         nodes.remove(target.first)
         true
     }
-    fun build():Boolean= true
+    private data class Structure(val x:Float,val z:Float,val kind:Int,var open:Boolean=false)
+    private val structures=ArrayList<Structure>()
+    fun build(stage:Int):Boolean { val x=px-sin(yaw)*2.8f; val z=pz-cos(yaw)*2.8f; synchronized(structures){structures.add(Structure(x,z,stage))}; return true }
+    fun toggleDoor():Boolean = synchronized(structures) { val d=structures.filter{it.kind==2}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return@synchronized false; if(hypot(d.x-px,d.z-pz)>5f)return@synchronized false; d.open=!d.open; true }
+    fun attack():Boolean = synchronized(nodes) { val fx=-sin(yaw); val fz=-cos(yaw); val n=nodes.filter{it.kind==3}.minByOrNull{hypot(it.x-px,it.z-pz)} ?: return@synchronized false; val dx=n.x-px;val dz=n.z-pz; if(hypot(dx,dz)>3.4f || (dx*fx+dz*fz)/hypot(dx,dz).coerceAtLeast(.01f)<.2f)return@synchronized false; nodes.remove(n); true }
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
         GLES20.glClearColor(.48f,.68f,.78f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         val vs="attribute vec3 aPos; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vWorld; varying vec3 vLocal; void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vLocal=aPos;gl_Position=uMVP*vec4(aPos,1.0);}"
@@ -666,6 +680,8 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     draw(tree,n.x,2.78f,n.z,.92f,1.35f,.92f,.16f,.40f,.13f,2)
                 }
                 1 -> draw(rock,n.x,.52f,n.z,1.48f,1.02f,1.32f,.39f,.41f,.38f,3)
+                4 -> draw(rock,n.x,.48f,n.z,1.25f,.85f,1.10f,.48f,.50f,.53f,3)
+                5 -> draw(rock,n.x,.48f,n.z,1.20f,.82f,1.08f,.83f,.68f,.24f,3)
                 2 -> {
                     draw(tree,n.x,.48f,n.z,1.12f,.78f,1.12f,.13f,.34f,.12f,2)
                     draw(cube,n.x-.22f,.48f,n.z-.18f,.13f,.13f,.13f,.9f,.04f,.07f)
@@ -680,6 +696,12 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     drawAnimal(n,bob)
                 }
             }
+        }
+        val built=synchronized(structures){structures.toList()}
+        for(st in built) when(st.kind) {
+            0 -> draw(cube,st.x,-.12f,st.z,4f,.24f,4f,.43f,.31f,.19f,1)
+            1 -> { draw(cube,st.x,1.15f,st.z,4f,2.3f,.22f,.39f,.30f,.19f,1); draw(cube,st.x,1.15f,st.z+2f,4f,2.3f,.22f,.39f,.30f,.19f,1) }
+            2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; draw(cube,st.x+dx,1.05f,st.z+dz,1.15f,2.1f,.16f,.34f,.22f,.12f,1) }
         }
         // distant hills as low-poly mounds
         for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
