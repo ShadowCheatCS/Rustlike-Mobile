@@ -589,7 +589,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var side=0f
     private var px=0f; private var pz=0f; private var yaw=0f; private var pitch=0f
     private val view=FloatArray(16); private val proj=FloatArray(16); private val vp=FloatArray(16); private val model=FloatArray(16); private val mvp=FloatArray(16)
-    private var program=0; private var pos=0; private var color=0; private var material=0; private var modelUniform=0; private var cameraUniform=0
+    private var program=0; private var pos=0; private var color=0; private var material=0; private var modelUniform=0; private var cameraUniform=0; private var mvpUniform=0
     private val meshBuffers = java.util.IdentityHashMap<FloatArray, FloatBuffer>()
     private var last=System.nanoTime()
     private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f,val species:Int=0,var hp:Int=100)
@@ -776,7 +776,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
         program=GLES20.glCreateProgram()
         val v=shader(GLES20.GL_VERTEX_SHADER,vs);val f=shader(GLES20.GL_FRAGMENT_SHADER,fs)
         GLES20.glAttachShader(program,v);GLES20.glAttachShader(program,f);GLES20.glLinkProgram(program)
-        pos=GLES20.glGetAttribLocation(program,"aPos");color=GLES20.glGetUniformLocation(program,"uColor");material=GLES20.glGetUniformLocation(program,"uMaterial");modelUniform=GLES20.glGetUniformLocation(program,"uModel");cameraUniform=GLES20.glGetUniformLocation(program,"uCamera")
+        pos=GLES20.glGetAttribLocation(program,"aPos");color=GLES20.glGetUniformLocation(program,"uColor");material=GLES20.glGetUniformLocation(program,"uMaterial");modelUniform=GLES20.glGetUniformLocation(program,"uModel");cameraUniform=GLES20.glGetUniformLocation(program,"uCamera");mvpUniform=GLES20.glGetUniformLocation(program,"uMVP")
     }
     private fun shader(type:Int,src:String):Int{val s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);return s}
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){GLES20.glViewport(0,0,w,h);Matrix.perspectiveM(proj,0,70f,w.toFloat()/h.coerceAtLeast(1),.1f,140f)}
@@ -798,8 +798,11 @@ private class GameRenderer : GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDepthMask(false)
+        var shadowCount=0
         for(n in visibleNodes) {
-            if(hypot(n.x-px,n.z-pz)>65f) continue
+            val distance=hypot(n.x-px,n.z-pz)
+            if(distance>24f || shadowCount>=28) continue
+            shadowCount++
             when(n.kind) {
                 0 -> draw(rock,n.x+.34f,-.052f,n.z+.24f,2.25f,.018f,1.72f,1f,1f,1f,4)
                 1 -> draw(rock,n.x+.24f,-.052f,n.z+.18f,1.95f,.018f,1.62f,1f,1f,1f,4)
@@ -810,14 +813,17 @@ private class GameRenderer : GLSurfaceView.Renderer {
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         for(n in visibleNodes){
-            if(hypot(n.x-px,n.z-pz)>65f)continue
+            if(hypot(n.x-px,n.z-pz)>48f)continue
             when(n.kind) {
                 0 -> {
+                    val distance=hypot(n.x-px,n.z-pz)
                     draw(trunk,n.x,.98f,n.z,.34f,1.95f,.34f,.32f,.18f,.09f,1)
                     draw(tree,n.x,2.05f,n.z,1.65f,2.05f,1.55f,.075f,.25f,.085f,2)
-                    draw(tree,n.x-.48f,1.92f,n.z+.16f,1.05f,1.42f,1.02f,.09f,.31f,.10f,2)
-                    draw(tree,n.x+.48f,2.05f,n.z-.12f,1.08f,1.52f,1.06f,.10f,.34f,.11f,2)
-                    draw(tree,n.x,2.78f,n.z,.92f,1.35f,.92f,.16f,.40f,.13f,2)
+                    if(distance<24f) {
+                        draw(tree,n.x-.48f,1.92f,n.z+.16f,1.05f,1.42f,1.02f,.09f,.31f,.10f,2)
+                        draw(tree,n.x+.48f,2.05f,n.z-.12f,1.08f,1.52f,1.06f,.10f,.34f,.11f,2)
+                        draw(tree,n.x,2.78f,n.z,.92f,1.35f,.92f,.16f,.40f,.13f,2)
+                    }
                 }
                 1 -> draw(rock,n.x,.52f,n.z,1.48f,1.02f,1.32f,.39f,.41f,.38f,3)
                 4 -> draw(rock,n.x,.48f,n.z,1.25f,.85f,1.10f,.48f,.50f,.53f,3)
@@ -833,8 +839,17 @@ private class GameRenderer : GLSurfaceView.Renderer {
                     n.x += sin(n.phase*.42f)*dt*.16f
                     n.z += cos(n.phase*.31f)*dt*.14f
                     val bob=sin(n.phase*2.6f)*.025f
-                    drawAnimal(n,bob)
-                    if(hypot(n.x-px,n.z-pz)<18f) {
+                    val animalDistance=hypot(n.x-px,n.z-pz)
+                    if(animalDistance<16f) drawAnimal(n,bob) else {
+                        val deer=n.species==0
+                        val boar=n.species==1
+                        val cr=if(deer) .48f else if(boar) .34f else .34f
+                        val cg=if(deer) .29f else if(boar) .22f else .34f
+                        val cb=if(deer) .15f else if(boar) .12f else .31f
+                        draw(animal,n.x,.86f+bob,n.z,.94f,.42f,.58f,cr,cg,cb)
+                        draw(animal,n.x,.12f,n.z,.34f,.22f,.30f,cr*.8f,cg*.8f,cb*.8f)
+                    }
+                    if(animalDistance<18f) {
                         draw(cube,n.x,2.12f,n.z,.92f,.075f,.10f,.34f,.08f,.07f)
                         val ratio=n.hp/100f
                         if(ratio>0f) draw(cube,n.x-.46f*(1f-ratio),2.13f,n.z-.012f,.92f*ratio,.055f,.115f,.16f,.78f,.18f)
@@ -853,8 +868,13 @@ private class GameRenderer : GLSurfaceView.Renderer {
             2 -> { val dx=if(st.open) 1.35f else 0f; val dz=if(st.open) -.7f else 0f; drawPiece(st,dx,1.05f,-2f+dz,1.15f,2.1f,.16f,.34f,.22f,.12f) }
             3 -> drawPiece(st,0f,2.38f,0f,4.15f,.22f,4.15f,.39f,.30f,.19f)
         }
-        // distant hills as low-poly mounds
-        for(i in -4..4) for(j in -4..4) if(abs(i)+abs(j)>4) draw(tree,i*24f,-.4f,j*24f,8f,5f,8f,.25f,.42f,.24f)
+        // A small fixed set of distant hills; avoid dozens of redundant draw calls each frame.
+        draw(tree,-96f,-.4f,-72f,18f,7f,18f,.25f,.42f,.24f)
+        draw(tree,96f,-.4f,-72f,18f,7f,18f,.25f,.42f,.24f)
+        draw(tree,-96f,-.4f,72f,18f,7f,18f,.25f,.42f,.24f)
+        draw(tree,96f,-.4f,72f,18f,7f,18f,.25f,.42f,.24f)
+        draw(tree,0f,-.4f,-112f,22f,8f,16f,.25f,.42f,.24f)
+        draw(tree,0f,-.4f,112f,22f,8f,16f,.25f,.42f,.24f)
     }
     private fun drawAnimal(n:Node,bob:Float) {
         val x=n.x; val z=n.z
@@ -912,7 +932,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private fun draw(mesh:FloatArray,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float,mat:Int=0){
         Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0)
         var buf=meshBuffers[mesh];if(buf==null){buf=ByteBuffer.allocateDirect(mesh.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();buf.put(mesh).position(0);meshBuffers[mesh]=buf}
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uMVP"),1,false,mvp,0)
+        GLES20.glUniformMatrix4fv(mvpUniform,1,false,mvp,0)
         GLES20.glUniform4f(color,r,g,b,if(mat==4) 1f else 1f);GLES20.glUniform1i(material,mat);GLES20.glUniformMatrix4fv(modelUniform,1,false,model,0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,mesh.size/3);GLES20.glDisableVertexAttribArray(pos)
     }
     companion object {
