@@ -23,12 +23,76 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-        showServerLobby()
+        showMainMenu()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun styledButton(label: String, primary: Boolean = false, onClick: () -> Unit): android.widget.TextView {
+        return android.widget.TextView(this).apply {
+            text = label
+            gravity = android.view.Gravity.CENTER
+            textSize = 15f
+            letterSpacing = .08f
+            typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (primary) Color.rgb(112, 137, 65) else Color.argb(205, 18, 27, 24))
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), if (primary) Color.rgb(173, 190, 113) else Color.rgb(91, 108, 91))
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun showMainMenu() {
+        val root = FrameLayout(this)
+        root.addView(MenuBackdrop(this), FrameLayout.LayoutParams(-1, -1))
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(28), dp(34), dp(28), dp(22))
+        }
+        val top = android.widget.TextView(this).apply {
+            text = "WILDLAND\nSURVIVAL"
+            setTextColor(Color.WHITE); textSize = 38f
+            typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+            letterSpacing = .09f
+            setShadowLayer(12f, 2f, 3f, Color.BLACK)
+        }
+        content.addView(top)
+        val sub = android.widget.TextView(this).apply {
+            text = "SURVIVE THE WILD  •  SOLO EXPERIENCE"
+            setTextColor(Color.rgb(205, 215, 187)); textSize = 11f; letterSpacing = .14f
+            setPadding(0, dp(5), 0, dp(22))
+        }
+        content.addView(sub)
+        content.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(1, 0, 1f))
+        val play = styledButton("▶   ИГРАТЬ", true) { showServerLobby() }
+        content.addView(play, android.widget.LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) })
+        val servers = styledButton("ВЫБОР СЕРВЕРА") { showServerLobby() }
+        content.addView(servers, android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(9) })
+        val settings = styledButton("НАСТРОЙКИ") {
+            val options = arrayOf("Графика: средняя", "Качество теней: стандартное", "Управление: сенсорное")
+            android.app.AlertDialog.Builder(this).setTitle("НАСТРОЙКИ").setItems(options) { _, which ->
+                android.widget.Toast.makeText(this, options[which], android.widget.Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("ЗАКРЫТЬ", null).show()
+        }
+        content.addView(settings, android.widget.LinearLayout.LayoutParams(-1, dp(48)))
+        val bottom = android.widget.TextView(this).apply {
+            text = "EARLY ACCESS  •  BUILD 0.4\nLOCAL WORLD  •  NO ONLINE PLAYERS"
+            setTextColor(Color.rgb(193, 204, 179)); textSize = 9f; letterSpacing = .12f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        }
+        content.addView(bottom)
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
     }
 
     private fun showServerLobby() {
         val bg = android.graphics.drawable.GradientDrawable().apply {
-            colors = intArrayOf(Color.rgb(24, 43, 34), Color.rgb(9, 17, 15))
+            colors = intArrayOf(Color.rgb(42, 55, 39), Color.rgb(12, 19, 17), Color.rgb(7, 11, 10))
             orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
         }
         val root = android.widget.LinearLayout(this).apply {
@@ -38,11 +102,13 @@ class MainActivity : Activity() {
         }
         val title = android.widget.TextView(this).apply {
             text = "WILDLAND  SURVIVAL"
-            setTextColor(Color.WHITE); textSize = 27f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); textSize = 29f
+            typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+            letterSpacing = .08f
         }
         root.addView(title)
         val subtitle = android.widget.TextView(this).apply {
-            text = "ВЫБОР СЕРВЕРА  •  ТЕСТОВЫЙ РЕЖИМ"
+            text = "ВЫБОР МИРА  •  ПОДГОТОВЬСЯ К ВЫЖИВАНИЮ"
             setTextColor(Color.rgb(190, 207, 190)); textSize = 12f
             setPadding(2, 3, 0, 12)
         }
@@ -132,6 +198,49 @@ class MainActivity : Activity() {
         root.addView(gl)
         root.addView(GameOverlay(this, renderer))
         setContentView(root)
+    }
+}
+
+
+private class MenuBackdrop(ctx: android.content.Context) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        paint.shader = android.graphics.LinearGradient(0f, 0f, w, h,
+            intArrayOf(Color.rgb(91,112,91), Color.rgb(42,65,57), Color.rgb(12,20,19)),
+            null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f,0f,w,h,paint); paint.shader = null
+        paint.color = Color.argb(95,235,219,158)
+        canvas.drawCircle(w*.78f,h*.24f,min(w,h)*.105f,paint)
+        paint.color = Color.rgb(72,91,72)
+        val ridge = android.graphics.Path().apply {
+            moveTo(0f,h*.53f); lineTo(w*.18f,h*.31f); lineTo(w*.34f,h*.49f)
+            lineTo(w*.57f,h*.27f); lineTo(w*.78f,h*.48f); lineTo(w,h*.34f); lineTo(w,h); lineTo(0f,h); close()
+        }
+        canvas.drawPath(ridge,paint)
+        paint.color = Color.rgb(35,52,42)
+        val hills = android.graphics.Path().apply {
+            moveTo(0f,h*.62f); lineTo(w*.22f,h*.45f); lineTo(w*.43f,h*.61f)
+            lineTo(w*.68f,h*.43f); lineTo(w,h*.59f); lineTo(w,h); lineTo(0f,h); close()
+        }
+        canvas.drawPath(hills,paint)
+        paint.color = Color.rgb(18,30,24)
+        canvas.drawRect(0f,h*.68f,w,h,paint)
+        for (i in 0..10) {
+            val x = i*w/10f
+            val base = h*(.69f + (i%3)*.035f)
+            paint.color = if(i%2==0) Color.rgb(17,29,23) else Color.rgb(22,35,27)
+            val path = android.graphics.Path().apply {
+                moveTo(x,base); lineTo(x-w*.045f,base-h*.20f); lineTo(x-w*.012f,base-h*.16f)
+                lineTo(x,base-h*.29f); lineTo(x+w*.014f,base-h*.16f); lineTo(x+w*.045f,base-h*.20f); close()
+            }
+            canvas.drawPath(path,paint)
+            canvas.drawRect(x-w*.008f,base-h*.11f,x+w*.008f,base,paint)
+        }
+        paint.shader = android.graphics.LinearGradient(0f,0f,0f,h,
+            intArrayOf(Color.argb(15,0,0,0),Color.argb(35,0,0,0),Color.argb(225,0,0,0)),
+            null,android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f,0f,w,h,paint); paint.shader=null
     }
 }
 
