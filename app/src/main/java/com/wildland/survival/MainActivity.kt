@@ -370,7 +370,6 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         c.drawText("INVENTORY",width/2f,t+30f,p)
         p.textSize=15f; p.textAlign=Paint.Align.LEFT
         c.drawText("Wood: $wood   Stone: $stone   Metal: $metal",l+18f,t+61f,p)
-        c.drawText("Starter stone: all resources | Axe: wood | Pickaxe: stone/metal/sulfur",l+18f,t+104f,p)
         c.drawText("Sulfur: $sulfur   Berries: $food",l+18f,t+84f,p)
         c.drawText("Tool: " + when(equippedTool){"stone"->"Starter stone";"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"None"} + "  Weapon: " + if(weaponEquipped) "Spear" else "None",l+18f,t+108f,p)
         p.color=Color.rgb(58,91,69); c.drawRoundRect(l+14f,t+123f,r-14f,t+177f,10f,10f,p)
