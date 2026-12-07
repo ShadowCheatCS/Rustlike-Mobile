@@ -161,7 +161,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
     private val view=FloatArray(16); private val proj=FloatArray(16); private val vp=FloatArray(16); private val model=FloatArray(16); private val mvp=FloatArray(16)
     private var program=0; private var pos=0; private var color=0
     private var last=System.nanoTime()
-    private data class Node(val x:Float,val z:Float,val kind:Int)
+    private data class Node(var x:Float,var z:Float,val kind:Int,var phase:Float=0f)
     private val nodes=ArrayList<Node>()
     private val tree=meshPyramid(); private val cube=meshCube(); private val rock=meshRock(); private val ground=meshPlane()
     init {
