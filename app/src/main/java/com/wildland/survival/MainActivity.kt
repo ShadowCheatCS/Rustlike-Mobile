@@ -52,6 +52,15 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
     private var hasPickaxe = false
     private var equippedTool = "hands"
     private var inventoryOpen = false
+    private var uiEditMode = false
+    private var draggingButton = -1
+    private var dragPointerId = -1
+    private var dragOffsetX = 0f
+    private var dragOffsetY = 0f
+    private val buttonX = FloatArray(5) { Float.NaN }
+    private val buttonY = FloatArray(5) { Float.NaN }
+    private val buttonNames = arrayOf("GATHER", "BUILD", "EAT", "HUNT", "INVENTORY")
+    private val uiPrefs = ctx.getSharedPreferences("wildland_ui", android.content.Context.MODE_PRIVATE)
     private var hp = 100
     private var hunger = 100f
     private var thirst = 100f
@@ -79,11 +88,21 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         p.color=Color.argb(190,230,230,220)
         c.drawCircle(if(leftId == -1) cx else knobX,if(leftId == -1) cy else knobY,23f,p)
 
-        action(c,width-150f,height-80f,"GATHER")
-        action(c,width-150f,height-145f,"BUILD")
-        action(c,width-150f,height-210f,"EAT")
-        action(c,width-150f,height-275f,"HUNT")
-        action(c,width-150f,height-340f,"INVENTORY")
+        ensureButtonPositions()
+        for (i in buttonNames.indices) {
+            action(c,buttonX[i],buttonY[i],buttonNames[i])
+            if (uiEditMode) {
+                p.style=Paint.Style.STROKE; p.strokeWidth=3f; p.color=Color.rgb(245,205,90)
+                c.drawRoundRect(buttonX[i],buttonY[i],buttonX[i]+126f,buttonY[i]+49f,12f,12f,p)
+                p.style=Paint.Style.FILL
+            }
+        }
+        action(c,width-150f,height-405f,if(uiEditMode) "SAVE UI" else "EDIT UI")
+        if(uiEditMode) {
+            action(c,width-290f,height-405f,"RESET")
+            p.color=Color.WHITE;p.textAlign=Paint.Align.CENTER;p.textSize=16f
+            c.drawText("DRAG BUTTONS TO MOVE",width/2f,height*.16f,p)
+        }
         if (inventoryOpen) drawInventory(c)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=17f
         if(now-noticeAt<2300L) c.drawText(notice,width/2f,height*.18f,p)
@@ -98,6 +117,36 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         p.color=Color.WHITE;p.textSize=16f;p.textAlign=Paint.Align.CENTER;c.drawText(s,x+63f,y+31f,p)
     }
     private fun say(s:String){notice=s;noticeAt=System.currentTimeMillis()}
+
+    private fun ensureButtonPositions() {
+        for(i in buttonNames.indices) if(buttonX[i].isNaN()) {
+            buttonX[i]=uiPrefs.getFloat("button_x_$i",width-150f)
+            buttonY[i]=uiPrefs.getFloat("button_y_$i",height-80f-i*65f)
+        }
+    }
+    private fun saveButtonPositions() {
+        val edit=uiPrefs.edit()
+        for(i in buttonNames.indices) {
+            edit.putFloat("button_x_$i",buttonX[i])
+            edit.putFloat("button_y_$i",buttonY[i])
+        }
+        edit.apply()
+    }
+    private fun resetButtonPositions() {
+        for(i in buttonNames.indices) {
+            buttonX[i]=width-150f
+            buttonY[i]=height-80f-i*65f
+        }
+        saveButtonPositions()
+        say("Interface layout reset")
+    }
+    private fun buttonAt(x:Float,y:Float):Int {
+        ensureButtonPositions()
+        for(i in buttonNames.indices.reversed()) {
+            if(x>=buttonX[i] && x<=buttonX[i]+126f && y>=buttonY[i] && y<=buttonY[i]+49f) return i
+        }
+        return -1
+    }
 
     private fun drawInventory(c:Canvas) {
         val l=width/2f-175f; val t=height*.24f; val r=width/2f+175f; val b=t+245f
@@ -122,7 +171,28 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         val y=e.getY(i)
         when(e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+95f && y<height*.24f+235f) {
+                if(uiEditMode) {
+                    if(x>width-160f && y>height-420f && y<height-350f) {
+                        uiEditMode=false
+                        draggingButton=-1
+                        dragPointerId=-1
+                        saveButtonPositions()
+                        say("Interface layout saved")
+                    } else if(x>width-300f && x<width-160f && y>height-420f && y<height-350f) {
+                        resetButtonPositions()
+                    } else {
+                        val hit=buttonAt(x,y)
+                        if(hit>=0) {
+                            draggingButton=hit
+                            dragPointerId=id
+                            dragOffsetX=x-buttonX[hit]
+                            dragOffsetY=y-buttonY[hit]
+                        }
+                    }
+                } else if(x>width-160f && y>height-420f && y<height-350f) {
+                    uiEditMode=true
+                    say("Drag buttons, then tap SAVE UI")
+                } else if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+95f && y<height*.24f+235f) {
                     val rel=y-(height*.24f)
                     if(rel<160f) {
                         if(hasAxe) {equippedTool=if(equippedTool=="axe") "hands" else "axe";say(if(equippedTool=="axe") "Stone axe equipped" else "Hands equipped")}
@@ -133,41 +203,34 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                         else if(wood>=8 && stone>=8) {wood-=8;stone-=8;hasPickaxe=true;equippedTool="pickaxe";say("Stone pickaxe crafted and equipped")}
                         else say("Need 8 wood + 8 stone")
                     }
-                } else if(x>width-170f && y>height-390f) {
-                    when {
-                        y>height-100f -> {
-                            when(game.gather(equippedTool)) {
-                                1 -> {wood+=if(equippedTool=="axe") 4 else 2;say(if(equippedTool=="axe") "Wood collected: +4" else "Wood collected: +2")}
-                                2 -> {stone+=if(equippedTool=="pickaxe") 4 else 2;say(if(equippedTool=="pickaxe") "Stone collected: +4" else "Stone collected: +2")}
-                                3 -> {food++;say("Berries collected")}
-                                else -> say("No resource nearby")
-                            }
+                } else {
+                    val hit=buttonAt(x,y)
+                    if(hit>=0) when(hit) {
+                        0 -> when(game.gather(equippedTool)) {
+                            1 -> {wood+=if(equippedTool=="axe") 4 else 2;say(if(equippedTool=="axe") "Wood collected: +4" else "Wood collected: +2")}
+                            2 -> {stone+=if(equippedTool=="pickaxe") 4 else 2;say(if(equippedTool=="pickaxe") "Stone collected: +4" else "Stone collected: +2")}
+                            3 -> {food++;say("Berries collected")}
+                            else -> say("No resource nearby")
                         }
-                        y>height-165f -> {
-                            if(wood>=8 && stone>=4) {wood-=8;stone-=4;game.build();say("Foundation placed")}
-                            else say("Need 8 wood + 4 stone")
-                        }
-                        y>height-230f -> {
-                            if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")}
-                            else say("Find berries or hunt animals")
-                        }
-                        y>height-360f -> { inventoryOpen=!inventoryOpen }
-                        else -> {
-                            if(game.hunt()) {food+=2;say("Animal hunted: +2 food")}
-                            else say("No animal close in front")
-                        }
+                        1 -> if(wood>=8 && stone>=4) {wood-=8;stone-=4;game.build();say("Foundation placed")} else say("Need 8 wood + 4 stone")
+                        2 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
+                        3 -> if(game.hunt()) {food+=2;say("Animal hunted: +2 food")} else say("No animal close in front")
+                        4 -> inventoryOpen=!inventoryOpen
+                    } else if(x<width*.43f && y>height*.48f && leftId==-1) {
+                        leftId=id;originX=x;originY=y;knobX=x;knobY=y;game.setMove(0f,0f)
+                    } else if(x>=width*.43f && rightId==-1) {
+                        rightId=id;lookX=x;lookY=y
                     }
-                } else if(x<width*.43f && y>height*.48f && leftId==-1) {
-                    leftId=id;originX=x;originY=y;knobX=x;knobY=y;game.setMove(0f,0f)
-                } else if(x>=width*.43f && rightId==-1) {
-                    rightId=id;lookX=x;lookY=y
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 for(k in 0 until e.pointerCount) {
                     val pid=e.getPointerId(k)
                     val xx=e.getX(k);val yy=e.getY(k)
-                    if(pid==leftId) {
+                    if(uiEditMode && pid==dragPointerId && draggingButton>=0) {
+                        buttonX[draggingButton]=(xx-dragOffsetX).coerceIn(0f,(width-126f).coerceAtLeast(0f))
+                        buttonY[draggingButton]=(yy-dragOffsetY).coerceIn(0f,(height-49f).coerceAtLeast(0f))
+                    } else if(pid==leftId) {
                         val dx=xx-originX;val dy=yy-originY
                         val len=hypot(dx,dy)
                         val scale=if(len>58f) 58f/len else 1f
@@ -180,6 +243,10 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
+                if(id==dragPointerId || e.actionMasked==MotionEvent.ACTION_CANCEL) {
+                    draggingButton=-1
+                    dragPointerId=-1
+                }
                 if(id==leftId || e.actionMasked==MotionEvent.ACTION_CANCEL) {leftId=-1;game.setMove(0f,0f)}
                 if(id==rightId || e.actionMasked==MotionEvent.ACTION_CANCEL) rightId=-1
             }
