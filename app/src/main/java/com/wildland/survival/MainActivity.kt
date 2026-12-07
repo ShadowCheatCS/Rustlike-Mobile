@@ -369,14 +369,17 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=21f
         c.drawText("INVENTORY",width/2f,t+30f,p)
         p.textSize=15f; p.textAlign=Paint.Align.LEFT
-        c.drawText("Wood: $wood     Stone: $stone     Berries: $food",l+18f,t+61f,p)
-        c.drawText("Equipped: " + when(equippedTool){"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"Hands"},l+18f,t+88f,p)
-        p.color=Color.rgb(58,91,69); c.drawRoundRect(l+14f,t+103f,r-14f,t+157f,10f,10f,p)
+        c.drawText("Wood: $wood   Stone: $stone   Metal: $metal",l+18f,t+61f,p)
+        c.drawText("Sulfur: $sulfur   Berries: $food",l+18f,t+84f,p)
+        c.drawText("Tool: " + when(equippedTool){"axe"->"Stone axe";"pickaxe"->"Stone pickaxe";else->"Hands"} + "  Weapon: " + if(weaponEquipped) "Spear" else "None",l+18f,t+108f,p)
+        p.color=Color.rgb(58,91,69); c.drawRoundRect(l+14f,t+123f,r-14f,t+177f,10f,10f,p)
         p.color=Color.WHITE; p.textAlign=Paint.Align.CENTER; p.textSize=16f
-        c.drawText(if(hasAxe) "STONE AXE  •  TAP TO EQUIP" else "CRAFT STONE AXE  •  10 WOOD + 5 STONE",width/2f,t+136f,p)
-        p.color=Color.rgb(65,78,100); c.drawRoundRect(l+14f,t+169f,r-14f,t+223f,10f,10f,p)
+        c.drawText(if(hasAxe) "STONE AXE  •  TAP TO EQUIP" else "CRAFT STONE AXE  •  10 WOOD + 5 STONE",width/2f,t+156f,p)
+        p.color=Color.rgb(65,78,100); c.drawRoundRect(l+14f,t+189f,r-14f,t+243f,10f,10f,p)
         p.color=Color.WHITE
-        c.drawText(if(hasPickaxe) "STONE PICKAXE  •  TAP TO EQUIP" else "CRAFT STONE PICKAXE  •  8 WOOD + 8 STONE",width/2f,t+202f,p)
+        c.drawText(if(hasPickaxe) "STONE PICKAXE  •  TAP TO EQUIP" else "CRAFT STONE PICKAXE  •  8 WOOD + 8 STONE",width/2f,t+222f,p
+        p.color=Color.rgb(105,78,48); c.drawRoundRect(l+14f,t+255f,r-14f,t+289f,9f,9f,p)
+        p.color=Color.WHITE; c.drawText(if(hasSpear) "SPEAR  •  TAP TO EQUIP" else "CRAFT SPEAR  •  12 WOOD + 4 STONE",width/2f,t+278f,p))
     }
 
     override fun onTouchEvent(e:MotionEvent):Boolean {
@@ -407,16 +410,20 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                 } else if(x>width-160f && y>height-420f && y<height-350f) {
                     uiEditMode=true
                     say("Drag buttons, then tap SAVE UI")
-                } else if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+95f && y<height*.24f+235f) {
+                } else if (inventoryOpen && x>width/2f-180f && x<width/2f+180f && y>height*.24f+115f && y<height*.24f+295f) {
                     val rel=y-(height*.24f)
-                    if(rel<160f) {
+                    if(rel<180f) {
                         if(hasAxe) {equippedTool=if(equippedTool=="axe") "hands" else "axe";say(if(equippedTool=="axe") "Stone axe equipped" else "Hands equipped")}
                         else if(wood>=10 && stone>=5) {wood-=10;stone-=5;hasAxe=true;equippedTool="axe";say("Stone axe crafted and equipped")}
                         else say("Need 10 wood + 5 stone")
-                    } else {
+                    } else if(rel<250f) {
                         if(hasPickaxe) {equippedTool=if(equippedTool=="pickaxe") "hands" else "pickaxe";say(if(equippedTool=="pickaxe") "Stone pickaxe equipped" else "Hands equipped")}
                         else if(wood>=8 && stone>=8) {wood-=8;stone-=8;hasPickaxe=true;equippedTool="pickaxe";say("Stone pickaxe crafted and equipped")}
                         else say("Need 8 wood + 8 stone")
+                    } else {
+                        if(hasSpear) {weaponEquipped=!weaponEquipped;say(if(weaponEquipped) "Spear equipped" else "Weapon put away")}
+                        else if(wood>=12 && stone>=4) {wood-=12;stone-=4;hasSpear=true;weaponEquipped=true;say("Stone spear crafted")}
+                        else say("Need 12 wood + 4 stone")
                     }
                 } else {
                     val hit=buttonAt(x,y)
@@ -425,12 +432,16 @@ private class GameOverlay(ctx: android.content.Context, private val game: GameRe
                             1 -> {wood+=if(equippedTool=="axe") 4 else 2;say(if(equippedTool=="axe") "Wood collected: +4" else "Wood collected: +2")}
                             2 -> {stone+=if(equippedTool=="pickaxe") 4 else 2;say(if(equippedTool=="pickaxe") "Stone collected: +4" else "Stone collected: +2")}
                             3 -> {food++;say("Berries collected")}
+                            4 -> {metal+=if(equippedTool=="pickaxe") 3 else 1;say("Metal ore collected")}
+                            5 -> {sulfur+=if(equippedTool=="pickaxe") 3 else 1;say("Sulfur ore collected")}
                             else -> say("No resource nearby")
                         }
-                        1 -> if(wood>=8 && stone>=4) {wood-=8;stone-=4;game.build();say("Foundation placed")} else say("Need 8 wood + 4 stone")
-                        2 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
-                        3 -> if(game.hunt()) {food+=2;say("Animal hunted: +2 food")} else say("No animal close in front")
-                        4 -> inventoryOpen=!inventoryOpen
+                        1 -> { val cw=if(buildStage==0) 12 else 8; val cs=if(buildStage==0) 6 else 3; if(wood>=cw && stone>=cs) {wood-=cw;stone-=cs;game.build(buildStage);say(when(buildStage){0->"3D foundation built";1->"3D wall built";else->"Door built"});buildStage=(buildStage+1)%3;tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,110)} else say("Need $cw wood + $cs stone") }
+                        2 -> {if(weaponEquipped && hasSpear) {if(game.attack()) {say("Spear hit");tones.startTone(android.media.ToneGenerator.TONE_PROP_ACK,120)} else say("No target in front")} else say("Craft and equip a spear in inventory")}
+                        3 -> {if(game.toggleDoor()) {say("Door opened / closed");tones.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,100)} else say("No nearby door")}
+                        4 -> if(food>0) {food--;hunger=(hunger+30f).coerceAtMost(100f);thirst=(thirst+5f).coerceAtMost(100f);say("Food eaten")} else say("Find berries or hunt animals")
+                        5 -> if(game.hunt()) {food+=2;say("Animal hunted: +2 food")} else say("No animal close in front")
+                        6 -> inventoryOpen=!inventoryOpen
                     } else if(x<width*.43f && y>height*.48f && leftId==-1) {
                         leftId=id;originX=x;originY=y;knobX=x;knobY=y;game.setMove(0f,0f)
                     } else if(x>=width*.43f && rightId==-1) {
@@ -664,7 +675,7 @@ private class GameRenderer : GLSurfaceView.Renderer {
                 0 -> draw(rock,n.x+.34f,-.052f,n.z+.24f,2.25f,.018f,1.72f,1f,1f,1f,4)
                 1 -> draw(rock,n.x+.24f,-.052f,n.z+.18f,1.95f,.018f,1.62f,1f,1f,1f,4)
                 2 -> draw(rock,n.x+.20f,-.052f,n.z+.14f,1.55f,.016f,1.28f,1f,1f,1f,4)
-                3 -> draw(rock,n.x+.12f,-.052f,n.z+.10f,1.18f,.014f,.82f,1f,1f,1f,4)
+                3,4,5 -> draw(rock,n.x+.12f,-.052f,n.z+.10f,1.18f,.014f,.82f,1f,1f,1f,4)
             }
         }
         GLES20.glDepthMask(true)
